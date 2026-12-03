@@ -30,22 +30,13 @@ class LLMGateway:
     # then OpenRouter free (~50 req/day account-wide across ALL :free models
     # per key — a mop-up tail, not a workhorse, even with multiple keys).
     MODEL_CHAIN = [
-        "groq/llama-3.3-70b-versatile",  # Primary: Llama 70B, excellent Vietnamese
-                                         # (qwen/qwen3-32b was retired by Groq —
-                                         # 404 as of 2026-07-19, promoted this
-                                         # from Fallback 1)
-        "groq/openai/gpt-oss-120b",       # Fallback 1: larger/stronger reasoning,
-                                         # live-verified 2026-07-19 (own TPD bucket)
-        "gemini/gemini-3.5-flash",       # Fallback 2: Google AI Studio free tier
-                                         # (2.5-flash is closed to new projects
-                                         # — 404 on every key created after the
-                                         # cutoff; 3.5-flash verified on all
-                                         # keys 2026-07-12. NOTE: only flash is
-                                         # free — every gemini *-pro model has a
-                                         # hard 0 free-tier quota, confirmed
-                                         # 2026-07-19)
-        "openrouter/qwen/qwen3-next-80b-a3b-instruct:free",   # same family as primary
-        "openrouter/meta-llama/llama-3.3-70b-instruct:free",  # same weights as Fallback 1
+        "groq/qwen/qwen3.8-27b",          # Primary: Qwen3.8 27B on Groq, strong Vietnamese
+                                         # (llama-3.3-70b-versatile retired by Groq — 404)
+        "groq/openai/gpt-oss-120b",       # Fallback 1: larger/stronger reasoning (own TPD bucket)
+        "groq/openai/gpt-oss-20b",        # Fallback 2: fast Groq fallback (own TPD bucket)
+        "gemini/gemini-3.5-flash",       # Fallback 3: Google AI Studio free tier
+        "openrouter/qwen/qwen3-next-80b-a3b-instruct:free",
+        "openrouter/meta-llama/llama-3.3-70b-instruct:free",
         "openai/gpt-4o-mini",            # last resort (only if OPENAI_API_KEY is set)
     ]
 

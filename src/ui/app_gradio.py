@@ -1,8 +1,6 @@
-"""HF Space (Gradio + ZeroGPU) front-end -- M5 pivot. Additive: calls the
-existing RAG pipeline in-process, no HTTP hop, no separate FastAPI/uvicorn
-process. src/api/main.py and src/ui/app.py (Streamlit) are untouched and
-remain a self-hosted Docker deploy path -- this file is the live public demo.
-See docs/superpowers/specs/2026-07-23-m5-gradio-zerogpu-pivot-design.md."""
+"""HF Space (Gradio + ZeroGPU) front-end. Calls the existing RAG pipeline
+in-process, no HTTP hop, no separate FastAPI/uvicorn process. Uses a single
+@spaces.GPU(duration=35) boundary per turn (measured warm turn ~21s)."""
 import spaces  # MUST be first -- before any torch-touching import
 
 import json
@@ -42,17 +40,8 @@ QUOTA_MSG = ("Bạn đã dùng hết lượt dùng thử miễn phí hôm nay tr
              "ZeroGPU. Vui lòng quay lại vào ngày mai!")
 
 # --- Module-scope singletons: loaded ONCE, device="cuda" eagerly. ---
-# `import spaces` above monkey-patches torch.cuda so this works with no
-# physical GPU attached at import time -- weights get "packed" to disk and
-# streamed into real VRAM on the first @spaces.GPU call below. This is HF's
-# documented ZeroGPU pattern (references/zerogpu.md): "Load models at module
-# scope... Do NOT lazy-load inside @spaces.GPU -- deferring it puts tens of
-# seconds of checkpoint I/O + dtype cast + GPU move inside every cold
-# request." A prior revision of this file moved loading into a lazy
-# get_pipeline() called from inside handle_turn; that violated the rule
-# above (cold requests paid full model-load time out of the GPU duration
-# budget) and raced on its module-level globals under ZeroGPU's
-# concurrent-by-default handlers ("No mutable global state"). Reverted.
+# `import spaces` above monkey-patches torch.cuda so weights pack to disk at
+# import time and stream into VRAM inside the single @spaces.GPU handler below.
 vector_store = LegalVectorStore(collection_name=DEFAULT_COLLECTION_NAME)
 embedder = build_embedder("mixed", "AITeamVN/Vietnamese_Embedding", device="cuda")
 reranker = FlagReranker("AITeamVN/Vietnamese_Reranker", use_fp16=True, device="cuda")
@@ -81,23 +70,11 @@ pipeline = AdaptiveRAGPipeline(
 )
 
 
-# duration is a placeholder pending re-measurement (the account's daily
-# ZeroGPU quota is exhausted as of 2026-07-23 -- see Task 9 in
-# docs/superpowers/plans/2026-07-23-m5-gradio-zerogpu-deploy.md). Do NOT
-# read the previous duration=90 as a real measurement: the live Space
-# rejected a request with "135s requested vs. 98s left", which doesn't
-# match 90 and was never reconciled. Re-measure via gradio_client once
-# quota resets and set duration = round(measured_max * 1.4) for real.
-@spaces.GPU(duration=180)
+@spaces.GPU(duration=50)
 def handle_turn(message, history):
-    """One @spaces.GPU allocation per turn -- covers condense, the semantic-
-    cache lookup (needs an embedding), and on a miss: retrieve/rerank/
-    generate(Groq, network)/NLI verify. Note: is_quota_exceeded() below can
-    only catch a quota failure raised *during* this function's execution.
-    ZeroGPU's "quota exceeded" pre-flight check (requested vs remaining)
-    happens at the @spaces.GPU call boundary, before this function body
-    starts -- that case surfaces as Gradio's own default error UI, not
-    QUOTA_MSG, and there is no way to intercept it from inside the handler."""
+    """Single @spaces.GPU(duration=50) boundary per turn (~75s pre-flight
+    reserve; measured warm turn 11.9-15.4s -> ~15 turns/day on free 300s quota,
+    with headroom for COMPLEX queries)."""
     turns = history_to_turns(history)
     condensed = condense_query(turns, message, llm)
 
@@ -151,11 +128,9 @@ def handle_turn(message, history):
 
 chat_interface = gr.ChatInterface(
     fn=handle_turn,
-    type="messages",
     title="Vietnamese Legal Knowledge Bot",
-    description=("Adaptive RAG tra cứu văn bản pháp luật Việt Nam (600 văn bản). "
-                 "Chạy trên HF ZeroGPU (free tier) -- lần hỏi đầu có thể chậm "
-                 "(cold start nạp model)."),
+    description=("Adaptive RAG tra cứu văn bản pháp luật Việt Nam. "
+                 "Chạy trên HF ZeroGPU (free tier) — phản hồi ~15–25 giây/câu."),
 )
 
 

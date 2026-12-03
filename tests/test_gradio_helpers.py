@@ -43,6 +43,16 @@ def test_history_to_turns_empty():
     assert history_to_turns([]) == []
 
 
+def test_history_to_turns_handles_gradio6_content_blocks():
+    history = [
+        {"role": "user", "content": [{"type": "text", "text": "Điều 173 quy định gì?"}]},
+        {"role": "assistant", "content": [{"type": "text", "text": "Tội trộm cắp tài sản."}]},
+    ]
+    assert history_to_turns(history) == [
+        {"question": "Điều 173 quy định gì?", "answer": "Tội trộm cắp tài sản."}
+    ]
+
+
 def test_format_citations_markdown_empty():
     assert format_citations_markdown([]) == ""
 

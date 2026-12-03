@@ -42,17 +42,13 @@ def _get_model_chain(env_var: str, default: List[str]) -> List[str]:
         return [m.strip() for m in val.split(',') if m.strip()]
     return default
 
-MODEL_CLASSIFY = _get_model_chain("LLM_MODEL_CLASSIFY", ["groq/llama-3.1-8b-instant", "gemini/gemini-3.5-flash"])
+MODEL_CLASSIFY = _get_model_chain("LLM_MODEL_CLASSIFY", ["groq/openai/gpt-oss-20b", "groq/qwen/qwen3.8-27b", "gemini/gemini-3.5-flash"])
 # Query rewrite / multi-query / HyDE: these SHAPE retrieval recall for the
 # complex tier, unlike the classify-only call above — deserve a stronger
-# model than the 8B classifier, not just "whatever's cheap". Groq primary
-# (2026-07-19: each GROQ_API_KEYS entry is a separate account, so quota
-# headroom is much larger than the old shared-org assumption — latency
-# (~0.25s vs ~1-2s cross-region) now outweighs spreading these 3 calls to
-# Gemini) — also a non-thinking model, so no reasoning_effort fragility.
-MODEL_QUERY_TRANSFORM = _get_model_chain("LLM_MODEL_QUERY_TRANSFORM", ["groq/llama-3.3-70b-versatile", "gemini/gemini-3.5-flash"])
-MODEL_SIMPLE = _get_model_chain("LLM_MODEL_SIMPLE", ["groq/llama-3.3-70b-versatile", "gemini/gemini-3.5-flash", "openrouter/meta-llama/llama-3.3-70b-instruct:free"])
-MODEL_COMPLEX = _get_model_chain("LLM_MODEL_COMPLEX", ["groq/openai/gpt-oss-120b", "gemini/gemini-3.5-flash", "openrouter/meta-llama/llama-3.3-70b-instruct:free"])
+# model than the classifier, not just "whatever's cheap".
+MODEL_QUERY_TRANSFORM = _get_model_chain("LLM_MODEL_QUERY_TRANSFORM", ["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-120b", "gemini/gemini-3.5-flash"])
+MODEL_SIMPLE = _get_model_chain("LLM_MODEL_SIMPLE", ["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-120b", "gemini/gemini-3.5-flash", "openrouter/meta-llama/llama-3.3-70b-instruct:free"])
+MODEL_COMPLEX = _get_model_chain("LLM_MODEL_COMPLEX", ["groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b", "gemini/gemini-3.5-flash", "openrouter/meta-llama/llama-3.3-70b-instruct:free"])
 
 logger = logging.getLogger(__name__)
 

@@ -9,8 +9,24 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
 
+def _extract_text(content) -> str:
+    """Normalize Gradio message content: str (Gradio 5) or list of content
+    blocks like [{'type': 'text', 'text': '...'}] (Gradio 6)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and "text" in item:
+                parts.append(str(item["text"]))
+        return "\n".join(parts)
+    return str(content) if content is not None else ""
+
+
 def history_to_turns(history: List[Dict]) -> List[Dict]:
-    """Gradio `type="messages"` history (flat list of {"role","content"})
+    """Gradio messages history (flat list of {"role","content"})
     -> the [{"question","answer"}, ...] shape src.rag.condense.condense_query
     expects. Pairs consecutive user/assistant messages in order; a trailing
     unanswered user message (no assistant reply yet in history) is dropped
@@ -19,7 +35,7 @@ def history_to_turns(history: List[Dict]) -> List[Dict]:
     pending_question = None
     for msg in history:
         role = msg.get("role")
-        content = msg.get("content", "")
+        content = _extract_text(msg.get("content", ""))
         if role == "user":
             pending_question = content
         elif role == "assistant" and pending_question is not None:
