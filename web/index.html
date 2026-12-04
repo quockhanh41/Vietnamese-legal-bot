@@ -11,6 +11,9 @@
     } catch {}
   </script>
   <title>Vietnamese Legal Knowledge Bot — Adaptive RAG</title>
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./logo.png">
   <meta name="description" content="Trợ lý tra cứu pháp luật Việt Nam với Adaptive RAG, Hybrid Retrieval (BGE-M3 + AITeamVN), kiểm chứng NLI và trích dẫn căn cứ pháp lý.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,14 +29,8 @@
     <aside id="sidebar" class="sidebar" aria-label="Điều hướng chính">
       <div class="sidebar-header">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3v18"/>
-              <path d="M5 7h14"/>
-              <path d="M5 7l-2.5 6a3 3 0 0 0 5 0L5 7z"/>
-              <path d="M19 7l-2.5 6a3 3 0 0 0 5 0L19 7z"/>
-              <path d="M8 21h8"/>
-            </svg>
+          <div class="brand-mark">
+            <img src="./logo.png" alt="LegalBot VN logo" class="brand-logo" width="40" height="40">
           </div>
           <div class="brand-text">
             <span class="brand-title">LegalBot VN</span>
@@ -128,6 +125,7 @@
         <div id="chat-scroll" class="chat-scroll">
           <!-- Welcome Hero (hidden once first message is sent) -->
           <div id="welcome-hero" class="welcome-hero">
+            <img src="./logo.png" alt="LegalBot VN" class="hero-logo" width="76" height="76">
             <div class="hero-badge">Adaptive RAG · Hybrid BGE-M3 · NLI Verification</div>
             <h2 class="hero-title">Tra cứu pháp luật Việt Nam có trích dẫn &amp; kiểm chứng</h2>
             <p class="hero-desc">
