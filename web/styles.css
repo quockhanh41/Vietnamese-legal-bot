@@ -112,6 +112,7 @@ button, input, select, textarea {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  background: transparent;
 }
 
 .brand-logo {
