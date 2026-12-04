@@ -345,16 +345,18 @@ class HallucinationVerifier:
             return
 
         try:
+            import torch
             from transformers import pipeline
             MODEL_NAME = "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
-            logger.info(f"Loading NLI model {MODEL_NAME}...")
+            nli_device = 0 if torch.cuda.is_available() else -1
+            logger.info(f"Loading NLI model {MODEL_NAME} on device={nli_device}...")
             # This is a native NLI model (premise/hypothesis pair classification),
             # NOT a zero-shot classifier — use "text-classification" and pass the
             # context as `text` (premise) and the claim as `text_pair` (hypothesis).
             self._nli_model = pipeline(
                 "text-classification",
                 model=MODEL_NAME,
-                device=-1,  # CPU
+                device=nli_device,
             )
             logger.info("✅ NLI model loaded")
         except Exception as e:

@@ -186,7 +186,9 @@ def get_embedder():
     + BGE-M3 sparse). Heavy; instantiated on first use. Must match the embedder
     that built DEFAULT_COLLECTION_NAME (M3 Phase 0)."""
     if app.state.embedder is None:
-        app.state.embedder = build_embedder("mixed", "AITeamVN/Vietnamese_Embedding")
+        import torch
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        app.state.embedder = build_embedder("mixed", "AITeamVN/Vietnamese_Embedding", device=device)
     return app.state.embedder
 
 
