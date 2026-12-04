@@ -108,10 +108,25 @@ async def lifespan(app: FastAPI):
     # without this task /ready can never become true on its own, and the UI
     # (which gates sending a question on /ready) would wait forever.
     import asyncio
-    asyncio.create_task(run_in_threadpool(app.state.citation_lookup.corpus_summary_compact))
-    asyncio.create_task(run_in_threadpool(_get_document_catalog))
-    asyncio.create_task(run_in_threadpool(get_embedder))
-    asyncio.create_task(run_in_threadpool(get_reranker))
+    import logging
+    _log = logging.getLogger("startup.warmup")
+
+    def _warmup_models_sequentially():
+        """Load heavy models one by one in a single background thread to avoid
+        concurrent HuggingFace/CUDA init races."""
+        for name, fn in [
+            ("catalog", _get_document_catalog),
+            ("corpus_summary", app.state.citation_lookup.corpus_summary_compact),
+            ("embedder", get_embedder),
+            ("reranker", get_reranker),
+        ]:
+            try:
+                fn()
+                _log.info("Warmup done: %s", name)
+            except Exception as exc:
+                _log.exception("Warmup failed for %s: %s", name, exc)
+
+    asyncio.create_task(run_in_threadpool(_warmup_models_sequentially))
     yield
     # Shutdown
     pass

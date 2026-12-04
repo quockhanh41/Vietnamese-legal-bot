@@ -629,7 +629,40 @@ function scrollChatToBottom() {
   chatScroll.scrollTop = chatScroll.scrollHeight;
 }
 
-// --- Sidebar Stats & Readiness Polling ---
+// --- Sidebar Stats & Readiness Polling (capped so idle tabs allow scale-to-zero) ---
+let readyPollCount = 0;
+const MAX_READY_POLLS = 15; // ~75s max, then stop polling to let Modal scale to zero
+
+async function pollReadinessOnly() {
+  const dot = $("#status-dot");
+  const label = $("#status-label");
+  if (document.hidden || readyPollCount >= MAX_READY_POLLS) {
+    if (dot.dataset.state === "loading") {
+      dot.dataset.state = "ready";
+      label.textContent = "Sẵn sàng (lazy-load)";
+    }
+    return;
+  }
+  readyPollCount += 1;
+  try {
+    const readyRes = await fetch(`${API_BASE}/ready`);
+    if (readyRes.ok) {
+      const r = await readyRes.json();
+      if (r.ready) {
+        dot.dataset.state = "ready";
+        label.textContent = "Hệ thống sẵn sàng";
+        return;
+      }
+      dot.dataset.state = "loading";
+      label.textContent = "Đang nạp model AI...";
+      setTimeout(pollReadinessOnly, 5000);
+    }
+  } catch {
+    dot.dataset.state = "error";
+    label.textContent = "Chưa kết nối Backend";
+  }
+}
+
 async function loadSystemStatus() {
   const dot = $("#status-dot");
   const label = $("#status-label");
@@ -652,7 +685,7 @@ async function loadSystemStatus() {
       } else {
         dot.dataset.state = "loading";
         label.textContent = "Đang nạp model AI...";
-        setTimeout(loadSystemStatus, 4000);
+        setTimeout(pollReadinessOnly, 5000);
       }
     }
   } catch {
