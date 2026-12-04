@@ -6,7 +6,8 @@ Phase 2: Integrated with cross-referencing, temporal versioning, and amendments.
 import json
 import os
 import time
-from collections import defaultdict, deque
+import unicodedata
+from collections import Counter, defaultdict, deque
 from typing import Optional
 from contextlib import asynccontextmanager
 from datetime import date as DateType
@@ -17,6 +18,8 @@ load_dotenv()
 from fastapi import FastAPI, HTTPException, Query, Header, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
@@ -95,6 +98,7 @@ async def lifespan(app: FastAPI):
     app.state.citation_lookup = CitationLookup(app.state.vector_store)
     app.state.session_store = SessionStore.from_env()
     app.state.semantic_cache = SemanticCache.from_env(_embed_query)
+    app.state.document_catalog = None
     # Warm up the corpus cache, embedder, and reranker model in the background so
     # the server can start accepting connections immediately — all three otherwise
     # load on the first request (the reranker model load alone is ~60s on the
@@ -105,6 +109,7 @@ async def lifespan(app: FastAPI):
     # (which gates sending a question on /ready) would wait forever.
     import asyncio
     asyncio.create_task(run_in_threadpool(app.state.citation_lookup.corpus_summary_compact))
+    asyncio.create_task(run_in_threadpool(_get_document_catalog))
     asyncio.create_task(run_in_threadpool(get_embedder))
     asyncio.create_task(run_in_threadpool(get_reranker))
     yield
@@ -438,6 +443,87 @@ async def chat_stream(request: ChatRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _strip_accents(text: str) -> str:
+    """Fold Vietnamese diacritics for fast accent-insensitive search."""
+    if not text:
+        return ""
+    text = text.replace("đ", "d").replace("Đ", "D")
+    nfkd = unicodedata.normalize("NFD", text)
+    return "".join(ch for ch in nfkd if unicodedata.category(ch) != "Mn").lower()
+
+
+_CATALOG_SNAPSHOT_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "metadata" / "catalog.json"
+
+
+def _get_document_catalog() -> list:
+    """Load and cache all unique indexed documents once.
+    Reads from the local snapshot (data/metadata/catalog.json) in <5ms with
+    0 Qdrant Cloud calls; falls back to scrolling Qdrant only if the snapshot
+    file is missing."""
+    cached = getattr(app.state, "document_catalog", None)
+    if cached is not None:
+        return cached
+
+    if _CATALOG_SNAPSHOT_PATH.is_file():
+        try:
+            raw = json.loads(_CATALOG_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+            docs = raw.get("documents", raw) if isinstance(raw, dict) else raw
+            catalog = []
+            for d in docs:
+                title = d.get("title", "") or ""
+                doc_num = d.get("document_number", "") or ""
+                catalog.append({
+                    **d,
+                    "_search": _strip_accents(f"{title} {doc_num}"),
+                })
+            app.state.document_catalog = catalog
+            return catalog
+        except Exception:
+            pass  # Fall through to Qdrant scroll
+
+    store = app.state.vector_store
+    meta_docs = {}
+    try:
+        meta_docs = app.state.metadata_store.get_all_documents()
+    except Exception:
+        pass
+
+    seen = {}
+    offset = None
+    fields = ["document_id", "document_title", "legal_type", "issuance_date", "document_number", "url"]
+    while True:
+        points, offset = store.client.scroll(
+            collection_name=store.collection_name,
+            limit=2000,
+            offset=offset,
+            with_payload=fields,
+        )
+        if not points:
+            break
+        for p in points:
+            doc_id = p.payload.get("document_id")
+            if doc_id and doc_id not in seen:
+                title = p.payload.get("document_title", "") or ""
+                doc_num = p.payload.get("document_number", "") or ""
+                meta = meta_docs.get(doc_id)
+                seen[doc_id] = {
+                    "document_id": doc_id,
+                    "title": title,
+                    "legal_type": p.payload.get("legal_type", "") or "",
+                    "issuance_date": p.payload.get("issuance_date", "") or "",
+                    "document_number": doc_num,
+                    "url": p.payload.get("url", "") or "",
+                    "is_in_effect": getattr(meta, "is_in_effect", None) if meta else None,
+                    "_search": _strip_accents(f"{title} {doc_num}"),
+                }
+        if offset is None:
+            break
+
+    catalog = sorted(seen.values(), key=lambda d: d["title"].lower())
+    app.state.document_catalog = catalog
+    return catalog
+
+
 @app.get("/api/documents")
 async def list_documents(
     legal_type: Optional[str] = None,
@@ -445,16 +531,32 @@ async def list_documents(
     page: int = 1,
     page_size: int = 20,
 ):
-    """List/search documents (for Document Browser)."""
+    """List/search all indexed documents (cached, accent-insensitive, with TVPL links)."""
     try:
-        store = app.state.vector_store
-        result = store.list_documents(
-            legal_type=legal_type,
-            keyword=keyword,
-            page=page,
-            page_size=page_size,
-        )
-        return result
+        catalog = await run_in_threadpool(_get_document_catalog)
+        type_counts = dict(Counter(d["legal_type"] for d in catalog if d["legal_type"]).most_common())
+
+        filtered = catalog
+        if legal_type:
+            filtered = [d for d in filtered if d["legal_type"] == legal_type]
+        if keyword:
+            q_norm = _strip_accents(keyword.strip())
+            tokens = [t for t in q_norm.split() if t]
+            filtered = [d for d in filtered if all(t in d["_search"] for t in tokens)]
+
+        total = len(filtered)
+        start = max(0, (page - 1) * page_size)
+        end = start + page_size
+        paged = [{k: v for k, v in d.items() if k != "_search"} for d in filtered[start:end]]
+
+        return {
+            "total": total,
+            "corpus_total": len(catalog),
+            "type_counts": type_counts,
+            "page": page,
+            "page_size": page_size,
+            "documents": paged,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -660,3 +762,11 @@ async def enhanced_search(
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ═══════════════════════════════════════════════════════════════
+# Modern Web UI (served at / and /static when web/ exists)
+# ═══════════════════════════════════════════════════════════════
+_WEB_DIR = Path(__file__).resolve().parent.parent.parent / "web"
+if _WEB_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(_WEB_DIR), html=True), name="web-ui")

@@ -17,7 +17,9 @@ NGUYÊN TẮC:
 6. TRÍCH DẪN NGUỒN THEO SỐ KHỐI [n]: Phần TÀI LIỆU THAM KHẢO bên dưới gồm các
    khối được đánh số [1], [2], [3]... Ở mỗi gạch đầu dòng trong mục "Chi tiết",
    CHỈ dùng thông tin có trong các khối đó, và BẮT BUỘC đặt số khối nguồn ở
-   cuối câu, ví dụ: "- Nội dung... (Điều 17 BLHS 2015) [2]". Một ý có thể dựa
+   cuối câu, ví dụ: "- Nội dung... (Khoản 1 Điều 173 BLHS 2015) [2].". KHÔNG
+   viết thêm số khoản hay ký tự nào dính liền ngay sau [n] (SAI: "[2]1.",
+   ĐÚNG: "(Khoản 1 Điều 173 BLHS 2015) [2]."). Một ý có thể dựa
    trên nhiều khối, khi đó ghi liền nhau [2][3]. Nếu không khối nào chứa đủ
    căn cứ để trả lời, hãy dùng câu từ chối ở mục 2 thay vì đoán. Mục "Câu hỏi
    liên quan" KHÔNG được gắn số khối [n] — đó là câu hỏi gợi ý, không phải

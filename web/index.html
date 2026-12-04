@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("color-scheme") ?? "light";
+    } catch {}
+  </script>
+  <title>Vietnamese Legal Knowledge Bot — Adaptive RAG</title>
+  <meta name="description" content="Trợ lý tra cứu pháp luật Việt Nam với Adaptive RAG, Hybrid Retrieval (BGE-M3 + AITeamVN), kiểm chứng NLI và trích dẫn căn cứ pháp lý.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3v18"/>
+              <path d="M5 7h14"/>
+              <path d="M5 7l-2.5 6a3 3 0 0 0 5 0L5 7z"/>
+              <path d="M19 7l-2.5 6a3 3 0 0 0 5 0L19 7z"/>
+              <path d="M8 21h8"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">LegalBot VN</span>
+            <span class="brand-sub">Adaptive RAG · 600 văn bản</span>
+          </div>
+        </div>
+        <button type="button" id="close-sidebar-btn" class="icon-btn mobile-only" aria-label="Đóng thanh bên">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-action">
+        <button type="button" id="new-chat-btn" class="btn-new-chat">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Cuộc hội thoại mới</span>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" role="tablist" aria-label="Chức năng">
+        <button type="button" class="nav-item is-active" role="tab" aria-selected="true" data-tab="chat">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Tra cứu &amp; Hỏi đáp</span>
+        </button>
+        <button type="button" class="nav-item" role="tab" aria-selected="false" data-tab="documents">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Kho văn bản</span>
+        </button>
+        <button type="button" class="nav-item" role="tab" aria-selected="false" data-tab="graph">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5L10.8 15.2M15.5 7.5L13.2 15.2M9 6h6"/></svg>
+          <span>Hiệu lực &amp; Đồ thị luật</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-metrics" id="sidebar-stats">
+        <div class="metrics-header">
+          <span class="status-dot" id="status-dot" data-state="loading"></span>
+          <span id="status-label">Đang kết nối hệ thống...</span>
+        </div>
+        <dl class="metrics-grid">
+          <div>
+            <dt>Chunks</dt>
+            <dd id="stat-chunks">—</dd>
+          </div>
+          <div>
+            <dt>Văn bản</dt>
+            <dd id="stat-docs">—</dd>
+          </div>
+          <div>
+            <dt>Đồ thị</dt>
+            <dd id="stat-nodes">—</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Chuyển giao diện Sáng/Tối">
+          <span class="theme-opt theme-opt-dark">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span>Chế độ tối</span>
+          </span>
+          <span class="theme-opt theme-opt-light">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <span>Chế độ sáng</span>
+          </span>
+        </button>
+        <a href="https://github.com/quockhanh41/Vietnamese-legal-bot" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="Xem mã nguồn trên GitHub">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/></svg>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <!-- Compact Top Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <button type="button" id="open-sidebar-btn" class="icon-btn mobile-only" aria-label="Mở menu">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+          </button>
+          <h1 class="page-heading" id="page-heading">Tra cứu &amp; Hỏi đáp Pháp luật</h1>
+        </div>
+        <div class="top-bar-right">
+          <label class="mode-pill" title="Bật Adaptive RAG (Query Routing + Confidence Gate + NLI Verifier)">
+            <input type="checkbox" id="adaptive-toggle" checked>
+            <span>Adaptive RAG</span>
+          </label>
+        </div>
+      </header>
+
+      <!-- TAB 1: CHAT -->
+      <section id="tab-chat" class="tab-panel is-active" role="tabpanel">
+        <div id="chat-scroll" class="chat-scroll">
+          <!-- Welcome Hero (hidden once first message is sent) -->
+          <div id="welcome-hero" class="welcome-hero">
+            <div class="hero-badge">Adaptive RAG · Hybrid BGE-M3 · NLI Verification</div>
+            <h2 class="hero-title">Tra cứu pháp luật Việt Nam có trích dẫn &amp; kiểm chứng</h2>
+            <p class="hero-desc">
+              Hệ thống phân loại độ phức tạp câu hỏi, tìm kiếm kết hợp ngữ nghĩa + từ khóa trên 600 văn bản luật,
+              kiểm chứng từng điều khoản bằng mô hình NLI và <strong>chủ động từ chối thay vì bịa đặt</strong> khi ngoài phạm vi.
+            </p>
+
+            <div class="prompt-grid" aria-label="Câu hỏi mẫu">
+              <button type="button" class="prompt-card" data-prompt="Tội trộm cắp tài sản bị xử phạt như thế nào?">
+                <span class="prompt-tag tag-criminal">Hình sự · Medium</span>
+                <span class="prompt-text">Tội trộm cắp tài sản bị xử phạt như thế nào?</span>
+              </button>
+              <button type="button" class="prompt-card" data-prompt="Điều 173 Bộ luật Hình sự 2015 quy định gì?">
+                <span class="prompt-tag tag-lookup">Tra cứu trực tiếp</span>
+                <span class="prompt-text">Điều 173 Bộ luật Hình sự 2015 quy định gì?</span>
+              </button>
+              <button type="button" class="prompt-card" data-prompt="So sánh mức xử phạt giữa tội trộm cắp tài sản và tội cướp giật tài sản?">
+                <span class="prompt-tag tag-complex">Phân tích · Complex</span>
+                <span class="prompt-text">So sánh tội trộm cắp tài sản và tội cướp giật tài sản?</span>
+              </button>
+              <button type="button" class="prompt-card" data-prompt="Cách nấu phở bò Hà Nội ngon nhất là gì?">
+                <span class="prompt-tag tag-refusal">Kiểm thử Refusal Gate</span>
+                <span class="prompt-text">Cách nấu phở bò Hà Nội ngon nhất là gì?</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Messages container -->
+          <div id="messages-list" class="messages-list" aria-live="polite"></div>
+        </div>
+
+        <!-- Sticky Composer -->
+        <div class="composer-wrap">
+          <form id="chat-form" class="composer" novalidate>
+            <textarea
+              id="question-input"
+              class="composer-input"
+              rows="1"
+              maxlength="2000"
+              placeholder="Nhập câu hỏi pháp lý của bạn (VD: Điều kiện cấp sổ đỏ theo Luật Đất đai...)..."
+              aria-label="Câu hỏi pháp lý"
+            ></textarea>
+            <button type="submit" id="send-btn" class="send-btn" aria-label="Gửi câu hỏi">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+            </button>
+          </form>
+          <p class="composer-disclaimer">
+            Nội dung chỉ mang tính tham khảo dựa trên văn bản pháp luật được lập chỉ mục, không thay thế tư vấn pháp lý chính thức.
+          </p>
+        </div>
+      </section>
+
+      <!-- TAB 2: DOCUMENTS -->
+      <section id="tab-documents" class="tab-panel" role="tabpanel" hidden>
+        <div class="panel-container">
+          <div class="panel-header">
+            <h2>Phạm vi văn bản LegalBot đang phục vụ</h2>
+            <p>Kiểm tra nhanh văn bản bạn cần hỏi có nằm trong cơ sở dữ liệu hay không — bấm vào tên văn bản để mở bản gốc trên Thư Viện Pháp Luật.</p>
+          </div>
+
+          <div id="doc-type-chips" class="type-chips" role="group" aria-label="Lọc nhanh theo loại văn bản"></div>
+
+          <form id="doc-filter-form" class="filter-bar">
+            <input
+              type="search"
+              id="doc-keyword-input"
+              class="input-field input-grow"
+              placeholder="Gõ tên luật hoặc số hiệu để kiểm tra (có dấu hoặc không dấu, VD: hinh su, dat dai, 100/2015)..."
+              aria-label="Từ khóa tìm văn bản"
+            >
+            <button type="submit" class="btn-primary">Tìm kiếm</button>
+          </form>
+
+          <div class="table-meta" id="doc-meta">Đang tải danh mục văn bản...</div>
+          <div class="table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tên văn bản (link bản gốc TVPL)</th>
+                  <th>Loại</th>
+                  <th>Ban hành</th>
+                  <th>Hiệu lực</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="doc-table-body"></tbody>
+            </table>
+          </div>
+          <div class="pagination" id="doc-pagination"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: GRAPH & TIMELINE -->
+      <section id="tab-graph" class="tab-panel" role="tabpanel" hidden>
+        <div class="panel-container">
+          <div class="panel-header">
+            <h2>Đồ thị trích dẫn chéo &amp; Hiệu lực văn bản</h2>
+            <p>Khám phá tầng Knowledge Graph (Phase 2) theo dõi quan hệ sửa đổi, thay thế và hiệu lực theo mốc thời gian.</p>
+          </div>
+
+          <!-- Graph overview cards -->
+          <div class="kpi-row" id="graph-kpi-row">
+            <div class="kpi-card"><span class="kpi-label">Tổng số Node</span><strong class="kpi-value" id="g-nodes">—</strong></div>
+            <div class="kpi-card"><span class="kpi-label">Tổng số Edge</span><strong class="kpi-value" id="g-edges">—</strong></div>
+            <div class="kpi-card"><span class="kpi-label">Văn bản đang hiệu lực</span><strong class="kpi-value" id="g-active">—</strong></div>
+            <div class="kpi-card"><span class="kpi-label">Luật sửa đổi / bổ sung</span><strong class="kpi-value" id="g-amend">—</strong></div>
+          </div>
+
+          <div class="two-col-grid">
+            <!-- Effective laws at date -->
+            <div class="surface-card">
+              <h3>Tra cứu luật có hiệu lực tại 1 ngày</h3>
+              <form id="effective-form" class="inline-form">
+                <input type="date" id="effective-date-input" class="input-field" aria-label="Chọn ngày hiệu lực">
+                <button type="submit" class="btn-primary">Tra cứu</button>
+              </form>
+              <div id="effective-meta" class="muted-note"></div>
+              <div class="mini-table-wrap">
+                <table class="data-table compact">
+                  <thead><tr><th>Tên văn bản</th><th>Hiệu lực từ</th></tr></thead>
+                  <tbody id="effective-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Article history -->
+            <div class="surface-card">
+              <h3>Lịch sử sửa đổi một Điều luật</h3>
+              <form id="history-search-form" class="inline-form">
+                <input type="text" id="history-doc-keyword" class="input-field input-grow" placeholder="Tìm văn bản (VD: Luật đất đai)" aria-label="Tìm văn bản">
+                <button type="submit" class="btn-secondary">Tìm</button>
+              </form>
+              <form id="history-query-form" class="stack-form">
+                <select id="history-doc-select" class="input-field" aria-label="Chọn văn bản">
+                  <option value="">-- Tìm và chọn văn bản --</option>
+                </select>
+                <div class="inline-form">
+                  <input type="text" id="history-article-input" class="input-field input-grow" placeholder="Số điều (VD: Điều 5)" aria-label="Số điều">
+                  <button type="submit" class="btn-primary">Xem lịch sử</button>
+                </div>
+              </form>
+              <pre id="history-output" class="code-output">Chọn văn bản và nhập số điều để tra cứu lịch sử sửa đổi.</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
