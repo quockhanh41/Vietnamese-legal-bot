@@ -737,7 +737,7 @@ async function loadDocuments(page = 1) {
     if (!data.documents?.length) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 5;
+      td.colSpan = 4;
       td.className = "empty-cell";
       td.textContent = keyword
         ? `Văn bản "${keyword}" hiện chưa có trong kho dữ liệu của LegalBot (hoặc thử rút gọn từ khóa).`
@@ -793,21 +793,7 @@ async function loadDocuments(page = 1) {
       }
       tdStatus.appendChild(stBadge);
 
-      const tdAsk = document.createElement("td");
-      tdAsk.className = "nowrap";
-      const askBtn = document.createElement("button");
-      askBtn.type = "button";
-      askBtn.className = "btn-ask-doc";
-      askBtn.textContent = "Hỏi →";
-      askBtn.title = `Đặt câu hỏi về ${doc.title}`;
-      askBtn.addEventListener("click", () => {
-        document.querySelector('.nav-item[data-tab="chat"]')?.click();
-        questionInput.value = `Tóm tắt những điểm chính của ${doc.title}?`;
-        questionInput.focus();
-      });
-      tdAsk.appendChild(askBtn);
-
-      tr.append(tdTitle, tdType, tdDate, tdStatus, tdAsk);
+      tr.append(tdTitle, tdType, tdDate, tdStatus);
       tbody.appendChild(tr);
     }
 

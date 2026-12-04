@@ -967,22 +967,6 @@ button, input, select, textarea {
 .mono-cell { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-secondary); }
 .empty-cell { text-align: center; padding: 28px 16px; color: var(--text-muted); }
 
-.btn-ask-doc {
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-subtle);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.btn-ask-doc:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #FFFFFF;
-}
-
 .table-card, .surface-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
