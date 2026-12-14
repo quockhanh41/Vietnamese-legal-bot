@@ -12,6 +12,7 @@ Checks:
 
 Usage:
     python scripts/validate_eval_set.py                     # validate all 3 sets
+    python scripts/validate_eval_set.py --schema-only       # CI: skip corpus grounding (data/raw/ is gitignored)
     python scripts/validate_eval_set.py --chunks-file path   # custom chunk dump
     python scripts/validate_eval_set.py --corpus-parquet data/raw/corpus_600docs.parquet
 """
@@ -144,23 +145,28 @@ def print_stats(name: str, questions: list[dict], behavior_field: str):
 @click.command()
 @click.option("--chunks-file", default=CHUNKS_FILE, help="Chunk dump for grounding check (criminal set)")
 @click.option("--corpus-parquet", default=CORPUS_PARQUET, help="corpus_600docs.parquet for grounding check (sectors set)")
-def main(chunks_file: str, corpus_parquet: str):
+@click.option("--schema-only", is_flag=True, default=False,
+              help="Skip corpus grounding checks (for CI where gitignored data/raw/ files are absent)")
+def main(chunks_file: str, corpus_parquet: str, schema_only: bool):
     all_errors = []
 
     chunk_corpus: dict[int, set[str]] = {}
-    if os.path.exists(chunks_file):
-        chunk_corpus = build_corpus_index(chunks_file)
-        docs = ", ".join(str(d) for d in sorted(chunk_corpus))
-        print(f"✅ Chunk corpus index ({chunks_file}): {len(chunk_corpus)} docs ({docs})")
-    else:
-        print(f"⚠️ {chunks_file} not found — skipping chunk-based grounding check")
-
     parquet_corpus: dict[int, set[str]] = {}
-    if os.path.exists(corpus_parquet):
-        parquet_corpus = build_corpus_index_parquet(corpus_parquet)
-        print(f"✅ Parquet corpus index ({corpus_parquet}): {len(parquet_corpus)} docs với header Điều")
+    if schema_only:
+        print("ℹ️ --schema-only enabled — skipping corpus grounding checks")
     else:
-        print(f"⚠️ {corpus_parquet} not found — skipping parquet-based grounding check")
+        if os.path.exists(chunks_file):
+            chunk_corpus = build_corpus_index(chunks_file)
+            docs = ", ".join(str(d) for d in sorted(chunk_corpus))
+            print(f"✅ Chunk corpus index ({chunks_file}): {len(chunk_corpus)} docs ({docs})")
+        else:
+            print(f"⚠️ {chunks_file} not found — skipping chunk-based grounding check")
+
+        if os.path.exists(corpus_parquet):
+            parquet_corpus = build_corpus_index_parquet(corpus_parquet)
+            print(f"✅ Parquet corpus index ({corpus_parquet}): {len(parquet_corpus)} docs với header Điều")
+        else:
+            print(f"⚠️ {corpus_parquet} not found — skipping parquet-based grounding check")
 
     # ── Criminal set: schema + grounding (chunks-file, falling back to parquet) ──
     with open(CRIMINAL_SET, encoding="utf-8") as f:
@@ -213,7 +219,7 @@ def main(chunks_file: str, corpus_parquet: str):
                 errors.append(f"{qid}: expected_articles is empty")
         if parquet_corpus:
             errors += validate_grounding(sectors, parquet_corpus, label="sectors/parquet")
-        elif not os.path.exists(corpus_parquet):
+        elif not schema_only and not os.path.exists(corpus_parquet):
             errors.append("eval_set_sectors_v2: --corpus-parquet not found — cannot verify grounding")
         print_stats("eval_set_sectors_v2", sectors, "expected_behavior")
         all_errors += errors

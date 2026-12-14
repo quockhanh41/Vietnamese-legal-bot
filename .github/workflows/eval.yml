@@ -29,25 +29,25 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pip-
 
-      - name: Cache HuggingFace hub (BGE-M3 ~2GB)
+      - name: Cache HuggingFace hub (AITeamVN + BGE-M3)
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: ${{ runner.os }}-hf-bge-m3
+          key: ${{ runner.os }}-hf-mixed
           restore-keys: |
             ${{ runner.os }}-hf-
 
       - name: Install dependencies
         run: pip install -e .
 
-      - name: Validate eval sets
-        run: python scripts/validate_eval_set.py
+      - name: Validate eval sets (schema only — data/raw/ is gitignored)
+        run: python scripts/validate_eval_set.py --schema-only
 
       - name: Run Tier 1 retrieval eval (criminal set, no LLM calls)
         env:
           QDRANT_URL: ${{ secrets.QDRANT_URL }}
           QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
-        run: python scripts/eval.py --set criminal
+        run: python scripts/eval.py --set criminal --embedder mixed
 
       - name: Upload eval report
         if: always()
