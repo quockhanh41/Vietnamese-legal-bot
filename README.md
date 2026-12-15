@@ -25,9 +25,9 @@ around that constraint:
   `MEDIUM` / `COMPLEX` (and screens out-of-scope questions), routing each to a pipeline of
   the right depth instead of paying for the full pipeline every time. Pure citation lookups
   (`"Điều 173 BLHS 2015 quy định gì?"`) skip vector search entirely.
-- **Confidence gate** — a 5-signal weighted score (retriever margin, reranker, LLM
-  self-eval, context overlap, NLI entailment) decides whether to answer or refuse, at a
-  threshold calibrated on real eval data (`0.725`).
+- **Confidence gate** — a 6-signal weighted score (retriever margin, reranker, LLM
+  self-eval, context overlap, NLI entailment, citation grounding) decides whether to answer
+  or refuse, at a threshold calibrated on 605-doc eval data (`0.700`).
 - **Hallucination verification** — every answer is checked structurally (does each cited
   `Điều N` actually appear in the retrieved context?), semantically (NLI entailment via
   mDeBERTa), and by **grounding** (each detail claim must cite the numbered source block
@@ -54,13 +54,15 @@ around that constraint:
                         ▼                         ▼
         ┌───────────────────────────────────────────────────────────┐
         │  Verify:  structural citations · NLI entailment · [n]       │
-        │  Confidence: 5 signals ▶ score ≥ 0.725 ? answer : refuse    │
+        │  Confidence: 6 signals ▶ score ≥ 0.700 ? answer : refuse    │
         └───────────────────────────────────────────────────────────┘
 ```
 
-**Retrieval** uses BGE-M3 (dense + sparse hybrid) over a *contextual* embedding collection
-— each chunk is prefixed with its `Luật | Chương | Điều | Khoản` header before embedding —
-followed by a BGE-reranker-v2-m3 cross-encoder on MEDIUM/COMPLEX routes.
+**Retrieval** uses `AITeamVN/Vietnamese_Embedding` (dense) + `BAAI/bge-m3` (sparse lexical)
+hybrid search over a *contextual* embedding collection — each chunk is prefixed with its
+`Luật | Chương | Điều | Khoản` header before embedding — followed by an
+`AITeamVN/Vietnamese_Reranker` cross-encoder on MEDIUM/COMPLEX routes (upgraded in M3 from
+pure BGE-M3 + `BAAI/bge-reranker-v2-m3`).
 
 **Generation** runs on Groq (Qwen 3 32B) through a LiteLLM gateway with a fallback chain
 (`qwen3-32b → llama-3.3-70b → gpt-4o-mini`) and comma-separated multi-key rotation to ride
@@ -70,26 +72,31 @@ out free-tier rate limits.
 
 ## Measured results
 
-On a 34-question grounded criminal-law eval set (routed retrieval, strict matching):
+### Production corpus — 605 documents (60,958 chunks, `luat_law_ctx_v4_aiteamvn`)
 
-| Metric | Score |
-|---|---|
-| recall@5 | **0.922** |
-| recall@10 | **0.976** |
-| MRR | **0.863** |
-| Citation-lookup recall@5 (routed) | **1.0** |
+| Eval set & mode | Metric | Score |
+|---|---|---|
+| 6-sector eval (`n=83`, hybrid, strict) | recall@5 / recall@10 / MRR | **0.922** / **0.964** / **0.785** |
+| 6-sector eval (`n=83`, routed, strict) | recall@5 / recall@10 / MRR | **0.849** / **0.940** / **0.778** |
+| Criminal eval (`n=34`, routed, strict) | recall@5 | **0.882** |
+| Confidence calibration (`n=165`, `t=0.700`) | OOS refusal recall / false-refusal | **76.2%** (16/21) / **9.7%** (14/144) |
 
-Answer quality (Tier-2, with generation + confidence gate):
+### External benchmark — Zalo Legal Text Retrieval 2021 (61,425 articles)
 
-| Metric | Score |
-|---|---|
-| Out-of-scope refusal accuracy (general set, 29 Qs) | **29 / 29** |
-| Criminal false-refusal rate | **2 / 34** |
-| Refusal recall (never answers an out-of-scope question) | **1.0** |
+| Split & pipeline | Metric | Score |
+|---|---|---|
+| Full set (`3,196` queries, hybrid) | recall@5 / recall@10 / MRR@10 | **0.857** / **0.911** / **0.707** |
+| Held-out test (`321` queries, hybrid + `bge-reranker-v2-m3`) | recall@1 / recall@5 / recall@10 / MRR@10 / nDCG@10 | **0.685** / **0.838** / **0.875** / **0.757** / **0.786** |
 
-Reproduce with `python scripts/eval.py` (Tier 1, retrieval only) and
-`python scripts/eval.py --answers` (Tier 2). Threshold calibration lives in
-`scripts/calibrate_threshold.py`.
+> *Historical baseline:* On the initial 6-document criminal-law corpus (1,670 chunks), routed
+> retrieval achieved **0.922** recall@5 (`0.976` recall@10, `0.863` MRR) and **29/29** OOS
+> refusal accuracy. See [`docs/notes/scale-journey-6-100-600.md`](docs/notes/scale-journey-6-100-600.md)
+> and [`docs/notes/external-benchmark-zalo-alqac.md`](docs/notes/external-benchmark-zalo-alqac.md)
+> for the full scaling and external benchmark analysis.
+
+Reproduce with `python scripts/eval.py` (Tier 1, retrieval only),
+`python scripts/eval.py --answers` (Tier 2), and `python scripts/bench_external.py` (Zalo).
+Threshold calibration lives in `scripts/calibrate_threshold.py`.
 
 ---
 
@@ -99,10 +106,10 @@ Reproduce with `python scripts/eval.py` (Tier 1, retrieval only) and
 |---|---|
 | Language | Python 3.11+ |
 | API | FastAPI + SSE streaming |
-| UI | Streamlit |
+| UI | Custom Web UI (SSE, Modal) · Gradio (HF Spaces) · Streamlit (local) |
 | Vector DB | Qdrant (dense + sparse / hybrid) |
-| Embeddings | BGE-M3 (1024-d, `FlagEmbedding`) |
-| Reranker | BGE-reranker-v2-m3 |
+| Embeddings | `AITeamVN/Vietnamese_Embedding` (dense) + `BAAI/bge-m3` (sparse) |
+| Reranker | `AITeamVN/Vietnamese_Reranker` (`BAAI/bge-reranker-v2-m3` on Zalo benchmark) |
 | LLM | Groq Qwen 3 32B via LiteLLM (fallback: Llama 3.3 70B, GPT-4o-mini) |
 | NLI verifier | `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` |
 | Tests | pytest |
@@ -203,14 +210,13 @@ for the full evaluation history and the roadmap toward production.
 
 ## Design notes & limitations
 
-- **Small corpus, on purpose.** Six criminal-law documents (1,670 chunks) is a deliberate
-  working scale for tuning the confidence/verification machinery against ground truth. The
-  `docs/` roadmap includes a step-by-step checklist for scaling to the full corpus
-  (deterministic point IDs, payload indexes, on-disk quantization, GPU embedding, per-domain
-  eval sets, threshold re-calibration).
-- **Refusal is a feature.** A ~6% false-refusal rate is an accepted trade-off for never
-  answering an out-of-scope legal question. The threshold is tunable via
-  `CONFIDENCE_REFUSAL_THRESHOLD`.
+- **Disciplined 100× scaling (6 → 100 → 605 documents).** Every scaling rung was gated
+  against retrieval regression, capacity, and refusal calibration rather than shipped blind.
+  See [`docs/notes/scale-journey-6-100-600.md`](docs/notes/scale-journey-6-100-600.md).
+- **Refusal is a feature (and an explicit trade-off at scale).** At 605-doc scale, shipping
+  `CONFIDENCE_REFUSAL_THRESHOLD=0.700` balances **76.2%** OOS refusal recall against a
+  **9.7%** false-refusal rate; pushing to 100% OOS refusal would false-refuse ~79% of valid
+  questions. The threshold remains tunable via `CONFIDENCE_REFUSAL_THRESHOLD`.
 - **Phase 2 (temporal / amendment)** is wired into the chat pipeline: superseded laws are
   filtered out of retrieval by default (fail-open on unknown status), and amended articles
   are flagged inline (context + citation cards). The cross-reference graph is still
