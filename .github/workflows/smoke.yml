@@ -32,7 +32,17 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - uses: actions/cache@v4
-        with: { path: ~/.cache/huggingface, key: "${{ runner.os }}-hf-m5" }
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ runner.os }}-hf-m5
+          restore-keys: |
+            ${{ runner.os }}-hf-
       - run: pip install -e .
       - name: Launch API + smoke
         env:

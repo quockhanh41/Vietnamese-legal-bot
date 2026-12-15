@@ -24,7 +24,7 @@ Nếu repo private, dùng Kaggle Secrets cho token GitHub (xem Cell 3 cho cách
 ```python
 import os
 token = os.environ["GITHUB_TOKEN"]
-!git clone https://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@github.com/<your-username>/vietnamese-legal-bot.git
+!git clone https://{token}@github.com/<your-username>/vietnamese-legal-bot.git
 ```
 
 ## Cell 2 — Cài dependencies tối thiểu

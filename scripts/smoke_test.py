@@ -1,15 +1,17 @@
 """M5: functional smoke test against a running backend (/api/chat). Waits on
 /ready first (avoids cold-start flakiness), then exercises 4 canonical paths.
 Exit 0 = all green. Usage: python scripts/smoke_test.py [BASE_URL]"""
+import os
 import sys
 import time
 
 import httpx
 
 TIMEOUT = 120
+READY_TIMEOUT = int(os.getenv("SMOKE_READY_TIMEOUT", "360"))
 
 
-def wait_ready(base_url, timeout=120, interval=3):
+def wait_ready(base_url, timeout=READY_TIMEOUT, interval=3):
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:

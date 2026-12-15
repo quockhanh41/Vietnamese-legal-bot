@@ -1,0 +1,3 @@
+# Historical leaked PAT in docs/notes/kaggle-ingest-guide.md (replaced with {token} placeholder in HEAD).
+# Make sure the old PAT is revoked in GitHub Settings -> Developer settings -> Personal access tokens.
+48975055cf8c7f802f075f9f5603a02d4122d77f:docs/notes/kaggle-ingest-guide.md:github-pat:27
