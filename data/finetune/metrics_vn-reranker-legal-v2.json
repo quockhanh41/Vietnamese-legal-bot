@@ -1,0 +1,68 @@
+{
+  "base_model": "AITeamVN/Vietnamese_Reranker",
+  "gpu": "NVIDIA L4",
+  "compute_dtype": "torch.bfloat16",
+  "train_groups": 2556,
+  "epochs": 2,
+  "lora_r": 8,
+  "lora_alpha": 16,
+  "lr": 3e-05,
+  "base_dev": {
+    "recall@1": 0.7618,
+    "recall@5": 0.8558,
+    "recall@10": 0.8589,
+    "mrr@10": 0.8044,
+    "ndcg@10": 0.8183
+  },
+  "best_dev_mrr10": 0.8044,
+  "base_test": {
+    "recall@1": 0.6916,
+    "recall@5": 0.7882,
+    "recall@10": 0.8037,
+    "mrr@10": 0.7367,
+    "ndcg@10": 0.7534
+  },
+  "lora_test": {
+    "recall@1": 0.676,
+    "recall@5": 0.7882,
+    "recall@10": 0.8006,
+    "mrr@10": 0.7276,
+    "ndcg@10": 0.746
+  },
+  "elapsed_minutes": 42.11,
+  "history": [
+    {
+      "epoch": 0.0,
+      "step": 0,
+      "dev": {
+        "recall@1": 0.7618,
+        "recall@5": 0.8558,
+        "recall@10": 0.8589,
+        "mrr@10": 0.8044,
+        "ndcg@10": 0.8183
+      }
+    },
+    {
+      "epoch": 1.0,
+      "step": 160,
+      "dev": {
+        "recall@1": 0.7586,
+        "recall@5": 0.8527,
+        "recall@10": 0.8589,
+        "mrr@10": 0.8028,
+        "ndcg@10": 0.8171
+      }
+    },
+    {
+      "epoch": 2.0,
+      "step": 320,
+      "dev": {
+        "recall@1": 0.7618,
+        "recall@5": 0.8527,
+        "recall@10": 0.8589,
+        "mrr@10": 0.8036,
+        "ndcg@10": 0.8176
+      }
+    }
+  ]
+}

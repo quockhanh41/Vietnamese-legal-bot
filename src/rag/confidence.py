@@ -149,8 +149,16 @@ DEFAULT_WEIGHTS = {
 # answer min crim-203 0.7038 (gap +0.0139); t=0.700 the only grid point in
 # the gap — refusal_recall 1.0, false_refusal 0.0, youden 1.0 (reports
 # 20260710T085125Z + 20260710T085328Z, analysis 20260710T085625Z).
+# RECALIBRATED 2026-12-18 TO 0.600 after deploying the PyTorch LoRA Legal NLI
+# verifier (`mdeberta-legal-nli-v1`, +10.2% Macro-F1 / +19.0% Contradiction
+# recall on unseen laws). Calibration report: `20261218T093228Z_calibration.json`
+# (n=165 total, 0 errors: 135 confidence-gate + 30 scope-gate).
+#   - At t=0.600 (balanced): OOS refusal recall 95.2% (20/21, up from 76.2%),
+#     confidence-gate false-refusal 6.8% (9/132, down from 9.7%), answer_precision 99.2%.
+#   - At t=0.675 (Youden-optimal, J=0.833): OOS refusal recall 100% (21/21),
+#     confidence-gate false-refusal 16.7%, answer_precision 100%.
 # Override per-deployment with CONFIDENCE_REFUSAL_THRESHOLD.
-REFUSAL_THRESHOLD = float(os.getenv("CONFIDENCE_REFUSAL_THRESHOLD", "0.700"))
+REFUSAL_THRESHOLD = float(os.getenv("CONFIDENCE_REFUSAL_THRESHOLD", "0.600"))
 
 REFUSAL_ANSWER = (
     "⚠️ **Tôi không tìm thấy đủ thông tin chính xác để trả lời câu hỏi này.**\n\n"

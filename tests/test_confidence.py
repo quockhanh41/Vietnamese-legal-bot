@@ -141,8 +141,11 @@ def test_default_weights_and_threshold_unchanged():
     0.700 -> 0.650 at the 100-doc scale. M2 Phase E (2026-07-15) recalibrated
     0.650 -> 0.700 at the 600-doc scale (collection luat_law_ctx_v4, full
     Tier-2 157 usable, calibration report 20260714T182658Z; refusal_recall 1.0
-    unreachable so 0.700 is the balanced operating point) — this guard pins
-    both on purpose; any further change must come with a new calibration
+    unreachable so 0.700 is the balanced operating point). On 2026-12-18, after
+    deploying the LoRA Legal NLI verifier (calibration report 20261218T093228Z,
+    n=165, 0 errors), REFUSAL_THRESHOLD was recalibrated 0.700 -> 0.600
+    (95.2% OOS refusal recall, 6.8% confidence-gate false-refusal) — this guard
+    pins both on purpose; any further change must come with a new calibration
     report."""
     assert DEFAULT_WEIGHTS == {
         "retriever": 0.20,
@@ -152,7 +155,7 @@ def test_default_weights_and_threshold_unchanged():
         "entailment": 0.10,
         "grounding": 0.10,
     }
-    assert REFUSAL_THRESHOLD == 0.700 or os.getenv("CONFIDENCE_REFUSAL_THRESHOLD")
+    assert REFUSAL_THRESHOLD == 0.600 or os.getenv("CONFIDENCE_REFUSAL_THRESHOLD")
 
 
 def test_default_weights_sum_to_one():

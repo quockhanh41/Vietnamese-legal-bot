@@ -23,6 +23,10 @@ hf_cache_vol = modal.Volume.from_name(
     "vietnamese-legal-bot-hf-cache",
     create_if_missing=True,
 )
+lora_vol = modal.Volume.from_name(
+    "vietnamese-legal-bot-lora",
+    create_if_missing=True,
+)
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -50,6 +54,7 @@ image = (
     .env({
         "HF_HOME": "/root/.cache/huggingface",
         "PYTHONPATH": "/app",
+        "NLI_MODEL": "/lora/mdeberta-legal-nli-v1/merged_model",
     })
     .add_local_dir(str(ROOT / "src"), remote_path="/app/src", ignore=["**/__pycache__", "**/*.pyc"])
     .add_local_dir(str(ROOT / "web"), remote_path="/app/web")
@@ -66,7 +71,10 @@ image = (
     timeout=300,
     scaledown_window=180,
     max_containers=2,
-    volumes={"/root/.cache/huggingface": hf_cache_vol},
+    volumes={
+        "/root/.cache/huggingface": hf_cache_vol,
+        "/lora": lora_vol,
+    },
     secrets=[modal.Secret.from_name("vietnamese-legal-bot-secrets")],
 )
 @modal.concurrent(max_inputs=8)

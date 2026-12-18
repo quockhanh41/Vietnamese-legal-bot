@@ -15,6 +15,7 @@ Model: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli (multilingual, ~800MB)
 
 from __future__ import annotations
 
+import os
 import re
 import logging
 from typing import List, Dict, Optional, Tuple
@@ -347,7 +348,7 @@ class HallucinationVerifier:
         try:
             import torch
             from transformers import pipeline
-            MODEL_NAME = "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+            MODEL_NAME = os.getenv("NLI_MODEL", "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli")
             nli_device = 0 if torch.cuda.is_available() else -1
             logger.info(f"Loading NLI model {MODEL_NAME} on device={nli_device}...")
             # This is a native NLI model (premise/hypothesis pair classification),

@@ -225,8 +225,9 @@ def get_reranker():
             from FlagEmbedding import FlagReranker
             import torch
             device = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
+            reranker_model = os.getenv("RERANKER_MODEL", "AITeamVN/Vietnamese_Reranker")
             app.state.reranker = FlagReranker(
-                "AITeamVN/Vietnamese_Reranker",
+                reranker_model,
                 use_fp16=True,
                 device=device,
             )
@@ -282,7 +283,7 @@ def get_adaptive_pipeline() -> AdaptiveRAGPipeline:
         embedder=get_embedder(),
         llm_gateway=app.state.llm,
         metadata_store=app.state.metadata_store,
-        reranker_model="AITeamVN/Vietnamese_Reranker",
+        reranker_model=os.getenv("RERANKER_MODEL", "AITeamVN/Vietnamese_Reranker"),
         reranker=get_reranker(),
         citation_lookup=app.state.citation_lookup,
     )

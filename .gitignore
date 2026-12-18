@@ -17,6 +17,11 @@ data/benchmarks/*
 !data/benchmarks/zalo
 data/benchmarks/zalo/*
 !data/benchmarks/zalo/splits.json
+data/finetune/*
+!data/finetune/metrics_*.json
+!data/finetune/nli/
+data/finetune/nli/*
+!data/finetune/nli/metrics_*.json
 
 # IDE
 .vscode/

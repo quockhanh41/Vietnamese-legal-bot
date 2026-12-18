@@ -27,7 +27,7 @@ around that constraint:
   (`"Điều 173 BLHS 2015 quy định gì?"`) skip vector search entirely.
 - **Confidence gate** — a 6-signal weighted score (retriever margin, reranker, LLM
   self-eval, context overlap, NLI entailment, citation grounding) decides whether to answer
-  or refuse, at a threshold calibrated on 605-doc eval data (`0.700`).
+  or refuse, at a threshold calibrated on 605-doc eval data (`0.600`, recalibrated after Legal NLI LoRA).
 - **Hallucination verification** — every answer is checked structurally (does each cited
   `Điều N` actually appear in the retrieved context?), semantically (NLI entailment via
   mDeBERTa), and by **grounding** (each detail claim must cite the numbered source block
@@ -54,7 +54,7 @@ around that constraint:
                         ▼                         ▼
         ┌───────────────────────────────────────────────────────────┐
         │  Verify:  structural citations · NLI entailment · [n]       │
-        │  Confidence: 6 signals ▶ score ≥ 0.700 ? answer : refuse    │
+        │  Confidence: 6 signals ▶ score ≥ 0.600 ? answer : refuse    │
         └───────────────────────────────────────────────────────────┘
 ```
 
@@ -79,7 +79,7 @@ out free-tier rate limits.
 | 6-sector eval (`n=83`, hybrid, strict) | recall@5 / recall@10 / MRR | **0.922** / **0.964** / **0.785** |
 | 6-sector eval (`n=83`, routed, strict) | recall@5 / recall@10 / MRR | **0.849** / **0.940** / **0.778** |
 | Criminal eval (`n=34`, routed, strict) | recall@5 | **0.882** |
-| Confidence calibration (`n=165`, `t=0.700`) | OOS refusal recall / false-refusal | **76.2%** (16/21) / **9.7%** (14/144) |
+| Confidence calibration (`n=165`, Legal NLI LoRA, `t=0.600`) | OOS refusal recall / conf-gate false-refusal / answer precision | **95.2%** (20/21) / **6.8%** (9/132) / **99.2%** *(base NLI `t=0.700`: 76.2% / 9.7%)* |
 
 ### External benchmark — Zalo Legal Text Retrieval 2021 (61,425 articles)
 
@@ -87,6 +87,13 @@ out free-tier rate limits.
 |---|---|---|
 | Full set (`3,196` queries, hybrid) | recall@5 / recall@10 / MRR@10 | **0.857** / **0.911** / **0.707** |
 | Held-out test (`321` queries, hybrid + `bge-reranker-v2-m3`) | recall@1 / recall@5 / recall@10 / MRR@10 / nDCG@10 | **0.685** / **0.838** / **0.875** / **0.757** / **0.786** |
+
+### Domain fine-tuning (PyTorch + PEFT LoRA on Modal L4)
+
+| Component | Base vs LoRA (held-out unseen test) | Decision |
+|---|---|---|
+| **Legal NLI Verifier** (`mDeBERTa-v3-base-mnli-xnli`, `n=300` unseen-law pairs, `1.16%` trainable) | Accuracy **0.820 → 0.920** (`+10.0%`) · Macro-F1 **0.817 → 0.919** (`+10.2%`) · Contradiction recall **0.670 → 0.860** (`+19.0%`) · Entailment recall **0.810 → 0.910** (`+10.0%`) | **GO** — merged & deployed live in `modal_app.py` (0 MB extra VRAM, $0 added cost) · [report](docs/notes/2026-12-18-nli-lora-finetune-results.md) |
+| **Legal Reranker** (`AITeamVN/Vietnamese_Reranker`, `n=321` Zalo held-out, TF-IDF + same-law hard negatives) | MRR@10 **0.737 → 0.728** (`-0.9%`); Base already hit `99.6%` of candidate-pool ceiling | **NO-GO** — kept Base in production · [report](docs/notes/2026-12-18-reranker-lora-finetune-results.md) |
 
 > *Historical baseline:* On the initial 6-document criminal-law corpus (1,670 chunks), routed
 > retrieval achieved **0.922** recall@5 (`0.976` recall@10, `0.863` MRR) and **29/29** OOS
@@ -111,7 +118,7 @@ Threshold calibration lives in `scripts/calibrate_threshold.py`.
 | Embeddings | `AITeamVN/Vietnamese_Embedding` (dense) + `BAAI/bge-m3` (sparse) |
 | Reranker | `AITeamVN/Vietnamese_Reranker` (`BAAI/bge-reranker-v2-m3` on Zalo benchmark) |
 | LLM | Groq Qwen 3 32B via LiteLLM (fallback: Llama 3.3 70B, GPT-4o-mini) |
-| NLI verifier | `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` |
+| NLI verifier | `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` + **PyTorch LoRA Legal NLI** (merged, deployed on Modal via `NLI_MODEL`) |
 | Tests | pytest |
 
 ---
@@ -166,6 +173,7 @@ src/
   pipeline/     enricher · EnhancedRetriever (graph / timeline / amendment — Phase 2)
   eval/         retrieval + RAGAS metrics
 scripts/        ingest · eval · calibrate_threshold · inspect_confidence · reindex · …
+finetune/       PyTorch + PEFT LoRA pipelines & Modal L4 runners (Legal NLI + Reranker)
 tests/          pytest suite
 docs/           evaluation report, production roadmap, design notes
 data/eval/      grounded eval sets (criminal + general)
