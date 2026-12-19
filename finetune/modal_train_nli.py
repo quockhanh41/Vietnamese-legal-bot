@@ -74,6 +74,7 @@ def train_remote(
     epochs: int = 4,
     batch_size: int = 16,
     grad_accum: int = 2,
+    max_length: int = 768,
     lr: float = 1e-4,
     lora_r: int = 16,
     lora_alpha: int = 32,
@@ -101,6 +102,7 @@ def train_remote(
         "--epochs", str(epochs),
         "--batch-size", str(batch_size),
         "--grad-accum", str(grad_accum),
+        "--max-length", str(max_length),
         "--lr", str(lr),
         "--lora-r", str(lora_r),
         "--lora-alpha", str(lora_alpha),
@@ -116,11 +118,13 @@ def train_remote(
 @app.local_entrypoint()
 def run_train(
     data_dir: str = "data/finetune/nli",
+    train_filename: str = "nli_train.jsonl",
     run_name: str = "mdeberta-legal-nli-v1",
     base_model: str = "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
     epochs: int = 4,
     batch_size: int = 16,
     grad_accum: int = 2,
+    max_length: int = 768,
     lr: float = 1e-4,
     lora_r: int = 16,
     lora_alpha: int = 32,
@@ -128,7 +132,7 @@ def run_train(
 ):
     d = ROOT / data_dir
     summary = train_remote.remote(
-        train_bytes=(d / "nli_train.jsonl").read_bytes(),
+        train_bytes=(d / train_filename).read_bytes(),
         dev_bytes=(d / "nli_dev.jsonl").read_bytes(),
         test_bytes=(d / "nli_test.jsonl").read_bytes(),
         run_name=run_name,
@@ -136,6 +140,7 @@ def run_train(
         epochs=epochs,
         batch_size=batch_size,
         grad_accum=grad_accum,
+        max_length=max_length,
         lr=lr,
         lora_r=lora_r,
         lora_alpha=lora_alpha,

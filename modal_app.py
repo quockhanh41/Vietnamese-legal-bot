@@ -54,7 +54,7 @@ image = (
     .env({
         "HF_HOME": "/root/.cache/huggingface",
         "PYTHONPATH": "/app",
-        "NLI_MODEL": "/lora/mdeberta-legal-nli-v1/merged_model",
+        "NLI_MODEL": "/lora/mdeberta-legal-nli-v2/merged_model",
     })
     .add_local_dir(str(ROOT / "src"), remote_path="/app/src", ignore=["**/__pycache__", "**/*.pyc"])
     .add_local_dir(str(ROOT / "web"), remote_path="/app/web")

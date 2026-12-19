@@ -472,9 +472,13 @@ class HallucinationVerifier:
             premise = select_premise(claim, context, blocks=blocks, cap=2000)
             try:
                 # Native NLI pair: premise=context, hypothesis=claim.
+                # max_length=768 + truncation="only_first": mDeBERTa-v3 uses
+                # relative positional embeddings and v2 was trained at 768
+                # tokens so late clauses of long legal articles aren't cut off.
                 output = self._nli_model(
                     {"text": premise, "text_pair": claim},
-                    truncation=True,
+                    truncation="only_first",
+                    max_length=768,
                 )
                 # pipeline() may return a dict or a list with one dict depending on version
                 if isinstance(output, list):

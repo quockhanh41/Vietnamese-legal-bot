@@ -127,7 +127,7 @@ def make_nli_collate_fn(tokenizer, max_length: int = 512):
             [item["premise"] for item in batch],
             [item["hypothesis"] for item in batch],
             padding=True,
-            truncation=True,
+            truncation="only_first",
             max_length=max_length,
             return_tensors="pt",
         )

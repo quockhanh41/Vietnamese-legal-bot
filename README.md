@@ -92,7 +92,7 @@ out free-tier rate limits.
 
 | Component | Base vs LoRA (held-out unseen test) | Decision |
 |---|---|---|
-| **Legal NLI Verifier** (`mDeBERTa-v3-base-mnli-xnli`, `n=300` unseen-law pairs, `1.16%` trainable) | Accuracy **0.820 → 0.920** (`+10.0%`) · Macro-F1 **0.817 → 0.919** (`+10.2%`) · Contradiction recall **0.670 → 0.860** (`+19.0%`) · Entailment recall **0.810 → 0.910** (`+10.0%`) | **GO** — merged & deployed live in `modal_app.py` (0 MB extra VRAM, $0 added cost) · [report](docs/notes/2026-12-18-nli-lora-finetune-results.md) |
+| **Legal NLI Verifier v2** (`mDeBERTa-v3-base-mnli-xnli`, `n=300` unseen-law pairs, `1.16%` trainable, error-driven Hard-C + `max_len=768`) | Accuracy **0.820 → 0.940** (`+12.0%`) · Macro-F1 **0.817 → 0.940** (`+12.3%`) · Contradiction recall **0.670 → 0.890** (`+22.0%`) · Entailment recall **0.810 → 0.950** (`+14.0%`) | **GO** — merged & deployed live in `modal_app.py` (0 MB extra VRAM, $0 added cost) · [report](docs/notes/2026-12-18-nli-lora-finetune-results.md) |
 | **Legal Reranker** (`AITeamVN/Vietnamese_Reranker`, `n=321` Zalo held-out, TF-IDF + same-law hard negatives) | MRR@10 **0.737 → 0.728** (`-0.9%`); Base already hit `99.6%` of candidate-pool ceiling | **NO-GO** — kept Base in production · [report](docs/notes/2026-12-18-reranker-lora-finetune-results.md) |
 
 > *Historical baseline:* On the initial 6-document criminal-law corpus (1,670 chunks), routed

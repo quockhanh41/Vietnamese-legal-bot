@@ -67,8 +67,30 @@ Re-ran full Tier-2 E2E evaluation (`criminal` + `general` + `sectors`, `165` que
 | **Legal NLI LoRA (`t=0.675`, Youden `0.833`)** | **`100.0%` (`21/21`)** | `16.7%` (`22/132`) | **`100.0%`** |
 | **Legal NLI LoRA (`t=0.600`, Balanced — shipped)** | **`95.2%` (`20/21`, `+19.0%`)** | **`6.8%` (`9/132`, `-2.9%`)** | **`99.2%`** |
 
-## 5. Production Decision — GO
+## 5. Error-Driven Iteration v2 (`mdeberta-legal-nli-v2`)
 
-- **Deploy:** Merged LoRA weights (`merge_and_unload()`) stored on Modal Volume `vietnamese-legal-bot-lora` at `/outputs/mdeberta-legal-nli-v1/merged_model`.
-- **Integration:** Wired into `modal_app.py` via Volume mount `/lora` and `NLI_MODEL=/lora/mdeberta-legal-nli-v1/merged_model` (read by `src/rag/verifier.py`), and recalibrated `REFUSAL_THRESHOLD` in `src/rag/confidence.py` from `0.700` → `0.600`.
-- **Production overhead:** **0 MB extra VRAM**, **0 ms extra latency**, **$0 extra inference cost** — exact 1-for-1 drop-in replacement for the base mDeBERTa checkpoint.
+Running error analysis on `nli_dev.jsonl` (`15/180` errors in v1, keeping `nli_test.jsonl` strictly blind) revealed two root causes:
+1. **Truncation at 512 tokens (~11/15 dev errors):** `33.3%` (`60/180`) of dev pairs exceeded 512 tokens (up to 882), silently cutting off late clauses (`Khoản 3–4`, `Mẫu số 11`). Since `mDeBERTa-v3` uses relative positional embeddings, raising `max_length` to **`768`** with `truncation="only_first"` cuts truncation from `33.3%` to `11.7%` and never truncates the claim.
+2. **Three systematic Group C legal traps (~4/15 dev errors):** (C1) swapped authority/subject (*chủ trì* vs *phối hợp*), (C2) fake exceptions added to absolute prohibitions (*nghiêm cấm*), and (C3) ignored exclusions (*trừ trường hợp...*).
+
+Generated `600` targeted Hard-C pairs strictly from the `train` law pool (`finetune/prepare_nli_hard_c.py`), combined with v1 (`1,050 + 600 = 1,650` pairs), and retrained cleanly from Base on Modal L4 (`11.36 min`, `batch_size=8, grad_accum=4, max_length=768`, best checkpoint auto-selected at Epoch 3 with `DEV accuracy = 97.78%`, cutting DEV errors from `15` → `4`).
+
+### Progression on Untouched Blind TEST (`n=300` unseen laws)
+
+| Metric | Base (`512`) | LoRA v1 (`1,050`, `512`) | **LoRA v2** (`1,650` + Hard-C, `768`) | Total Delta |
+|---|---|---|---|---|
+| **Accuracy** | `0.8200` | `0.9200` | **`0.9400`** | **`+12.0%`** |
+| **Macro-F1** | `0.8173` | `0.9193` | **`0.9398`** | **`+12.3%`** |
+| **Entailment Recall** | `0.8100` | `0.9100` | **`0.9500`** | **`+14.0%`** |
+| **Contradiction Recall** | `0.6700` | `0.8600` | **`0.8900`** | **`+22.0%`** |
+| **Neutral F1** | `0.8376` | `0.9429` | **`0.9751`** | **`+13.7%`** |
+| **False-Contradiction Rate** | `0.0200` | `0.0500` | **`0.0400`** | `-1.0%` vs v1 |
+| **Eval Loss** | `0.7855` | `0.2248` | **`0.1731`** | **-78.0%** |
+
+Metrics saved at `data/finetune/nli/metrics_mdeberta-legal-nli-v2.json`.
+
+## 6. Production Decision — GO (v2 Shipped)
+
+- **Deploy:** Merged v2 LoRA weights (`merge_and_unload()`) stored on Modal Volume `vietnamese-legal-bot-lora` at `/outputs/mdeberta-legal-nli-v2/merged_model`.
+- **Integration:** Wired into `modal_app.py` via Volume mount `/lora` and `NLI_MODEL=/lora/mdeberta-legal-nli-v2/merged_model`, updated `src/rag/verifier.py` to `truncation="only_first", max_length=768`, and recalibrated `REFUSAL_THRESHOLD` in `src/rag/confidence.py` from `0.700` → `0.600`.
+- **Production overhead:** **0 MB extra VRAM**, **$0 extra inference cost** — exact 1-for-1 drop-in replacement for the base mDeBERTa checkpoint.
