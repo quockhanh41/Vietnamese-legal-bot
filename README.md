@@ -45,7 +45,7 @@ around that constraint:
                │ yes             │        │ OUT ▶ refuse (pre-retrieval) │
                ▼                 │        ▼ IN                            │
         Metadata lookup          │   SIMPLE  MEDIUM  COMPLEX             │
-        (Qdrant filter)          │   dense   hybrid  rewrite+HyDE+multi  │
+        (Qdrant filter)          │   hybrid  hybrid  rewrite+HyDE+multi  │
                │                 │           +rerank +rerank +compress   │
                └────────┬────────┴───────────────┬─────────────────────-┘
                         ▼                         ▼

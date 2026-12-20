@@ -485,10 +485,13 @@ class AdaptiveRAGPipeline(NaiveRAGPipeline):
             yield f'__STEP__{json.dumps({"step": "Routing", "result": f"Citation Lookup ({len(results)} chunks, route={route})"})}'
 
         elif complexity == "simple":
-            yield f'__STEP__{json.dumps({"step": "Routing", "result": "Simple Pipeline (Dense Search)"})}'
-            query_vector = self.embedder.encode_queries([question])[0]
-            results = self.vector_store.search_dense(
-                query_vector.tolist(), top_k=20, exclude_superseded=not is_comparison,
+            yield f'__STEP__{json.dumps({"step": "Routing", "result": "Simple Pipeline (Hybrid Search)"})}'
+            output = self.embedder.encode([question], return_dense=True, return_sparse=True)
+            dense_vec = output["dense_vecs"][0]
+            sparse_vec = output["lexical_weights"][0] if output["lexical_weights"] else {}
+            results = self.vector_store.search_hybrid(
+                dense_vec.tolist(), sparse_vec, top_k=20,
+                exclude_superseded=not is_comparison,
             )
             # Phase 2 (Plan §3.6): default temporal filter, computed on the broad
             # pool before dynamic-top-k picks the final candidate count.
