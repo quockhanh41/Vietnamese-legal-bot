@@ -254,6 +254,7 @@ class CitationLookup:
         self._sector_index: Optional[Dict[int, str]] = None
         self._corpus_summary: Optional[str] = None
         self._corpus_summary_compact: Optional[str] = None
+        self._corpus_summary_classifier: Optional[str] = None
 
     # ── Doc-level index ──────────────────────────────────────────────
     #
@@ -366,6 +367,75 @@ class CitationLookup:
                     + ", ".join(parts) + "."
                 )
         return self._corpus_summary_compact
+
+    @staticmethod
+    def _extract_law_family(title: str) -> Optional[str]:
+        """Extract canonical `Bộ luật / Luật <Name>` family from a document title.
+
+        Only matches primary `Bộ luật ...` / `Luật ...` documents actually
+        present in the corpus (skipping omnibus `Luật sửa đổi...` titles and
+        stray decree references like `Luật Nhà ở` that are NOT in the corpus),
+        plus VBHN decrees for `Luật Quốc tịch`.
+        """
+        t = title.strip()
+        if not t:
+            return None
+        if re.match(r'^Luật\s+sửa\s+đổi\b', t, re.IGNORECASE):
+            return None
+
+        m = re.match(r'^((?:Bộ\s+luật|Luật)\s+.+)$', t, re.IGNORECASE)
+        if m:
+            base = re.sub(r'\s+(?:sửa\s+đổi|năm)?\s*\d{4}.*$', '', m.group(1), flags=re.IGNORECASE).strip(" ,;-")
+            return base or None
+
+        # Only surface Luật Quốc tịch from its consolidated decree (VBHN)
+        if re.search(r'hướng\s+dẫn\s+Luật\s+Quốc\s+tịch', t, re.IGNORECASE):
+            return "Luật Quốc tịch Việt Nam (Nghị định hướng dẫn)"
+        return None
+
+    def corpus_summary_for_classifier(self) -> str:
+        """Compact ~450-token inventory for the Scope Gate classifier.
+
+        Lists deduplicated primary `Luật / Bộ luật` families grouped by sector
+        so the classifier knows sub-domain laws actually present in the corpus
+        (e.g. Luật Sở hữu trí tuệ, Luật Căn cước, Luật Phá sản, Luật Chứng khoán,
+        Luật Quốc tịch...) without sending all 605 verbose decree/circular titles.
+        """
+        if self._corpus_summary_classifier is None:
+            aliases = self._get_alias_index()
+            sectors = self._sector_index or {}
+            if not sectors:
+                self._corpus_summary_classifier = self.corpus_summary()
+            else:
+                counts: Dict[str, int] = {}
+                laws_by_sector: Dict[str, Dict[str, str]] = {}  # sector -> {lower_name: display_name}
+                for doc_id, title in aliases.items():
+                    if not title:
+                        continue
+                    label = _SECTOR_DISPLAY.get(sectors.get(doc_id), "Khác")
+                    counts[label] = counts.get(label, 0) + 1
+                    fam = self._extract_law_family(title)
+                    if fam:
+                        key = re.sub(r'\s+', ' ', fam.lower())
+                        # Prefer title-cased display name if seen multiple times
+                        laws_by_sector.setdefault(label, {}).setdefault(key, fam)
+
+                known_order = list(_SECTOR_DISPLAY.values()) + ["Khác"]
+                lines = []
+                for label in known_order:
+                    total_in_sec = counts.get(label, 0)
+                    if not total_in_sec:
+                        continue
+                    fams = sorted(laws_by_sector.get(label, {}).values(), key=lambda s: s.lower())
+                    if fams:
+                        lines.append(
+                            f"- {label} ({total_in_sec} văn bản, gồm các luật chính & nghị định hướng dẫn): "
+                            + ", ".join(fams)
+                        )
+                    else:
+                        lines.append(f"- {label} ({total_in_sec} văn bản)")
+                self._corpus_summary_classifier = "\n".join(lines)
+        return self._corpus_summary_classifier
 
     # ── Doc resolution ─────────────────────────────────────────────
 

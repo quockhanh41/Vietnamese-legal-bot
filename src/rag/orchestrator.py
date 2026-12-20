@@ -42,7 +42,7 @@ def _get_model_chain(env_var: str, default: List[str]) -> List[str]:
         return [m.strip() for m in val.split(',') if m.strip()]
     return default
 
-MODEL_CLASSIFY = _get_model_chain("LLM_MODEL_CLASSIFY", ["groq/openai/gpt-oss-20b", "groq/qwen/qwen3.8-27b", "gemini/gemini-3.5-flash"])
+MODEL_CLASSIFY = _get_model_chain("LLM_MODEL_CLASSIFY", ["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-20b", "gemini/gemini-3.5-flash"])
 # Query rewrite / multi-query / HyDE: these SHAPE retrieval recall for the
 # complex tier, unlike the classify-only call above — deserve a stronger
 # model than the classifier, not just "whatever's cheap".
@@ -686,7 +686,9 @@ class AdaptiveRAGPipeline(NaiveRAGPipeline):
         pipeline, maybe wrong route" instead of wrongly refusing a real
         question outright.
         """
-        corpus_summary = self._get_citation_lookup().corpus_summary_compact()
+        cl = self._get_citation_lookup()
+        summary_fn = getattr(cl, "corpus_summary_for_classifier", cl.corpus_summary_compact)
+        corpus_summary = summary_fn()
         prompt = COMPLEXITY_CLASSIFIER_PROMPT.format(corpus_summary=corpus_summary, question=question)
         result = self.llm.generate(
             prompt=prompt,

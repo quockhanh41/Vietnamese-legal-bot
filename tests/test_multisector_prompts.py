@@ -158,4 +158,37 @@ def test_classifier_prompt_warns_about_known_dataset_gaps():
 
 def test_system_prompt_states_document_hierarchy():
     assert "THỨ BẬC VĂN BẢN" in SYSTEM_PROMPT
+
+
+# ── corpus_summary_for_classifier (Scope Gate inventory) ────────────────────
+
+def test_classifier_summary_surfaces_primary_laws_and_skips_omnibus_and_stray_decrees():
+    lookup = _lookup(FAKE_SECTORS)
+    lookup._alias_index = {
+        1: "Luật Sở hữu trí tuệ 2005",
+        2: "Luật Sở hữu trí tuệ sửa đổi 2022",
+        3: "Luật sửa đổi Luật Đất đai, Luật Nhà ở, Luật Kinh doanh bất động sản 2024",
+        4: "Nghị định 100/2024 hướng dẫn Luật Nhà ở về phát triển nhà ở xã hội",
+        5: "Văn bản hợp nhất 1066/VBHN-BTP năm 2025 hợp nhất Nghị định hướng dẫn Luật Quốc tịch Việt Nam",
+        6: "Luật Chứng khoán 2019",
+    }
+    lookup._sector_index = {
+        1: "dan_su",
+        2: "dan_su",
+        3: "dat_dai",
+        4: "dat_dai",
+        5: "dan_su",
+        6: "doanh_nghiep",
+    }
+
+    summary = lookup.corpus_summary_for_classifier()
+    # Deduplicated primary laws + VBHN Luật Quốc tịch appear
+    assert "Luật Sở hữu trí tuệ" in summary
+    assert summary.count("Luật Sở hữu trí tuệ") == 1
+    assert "Luật Quốc tịch Việt Nam" in summary
+    assert "Luật Chứng khoán" in summary
+    # Omnibus amendment & stray decree referencing Luật Nhà ở must NOT leak in
+    assert "Luật Nhà ở" not in summary
+    assert "Kinh doanh bất động sản" not in summary
+
     assert "Nghị định" in SYSTEM_PROMPT
