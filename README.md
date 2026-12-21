@@ -7,7 +7,7 @@ specific source passage.
 
 > **Status:** portfolio / research project. Runs on a 605-document Vietnamese legal corpus (60,958 chunks on Qdrant Cloud + `store.db` + `catalog.json`).
 >
-> 🚀 **Live Demo (Recommended — Modern Web UI + NVIDIA T4 GPU):** [Vietnamese Legal Knowledge Bot on Modal](https://quockhanh41--vietnamese-legal-bot-web-app.us-east.modal.run) — serverless scale-to-zero (`modal_app.py`), no daily visitor GPU quota, streaming SSE UI with interactive `[n]` citations and instant 605-document browser with Thư Viện Pháp Luật links (measured warm uncached turn: ~7–13s, cached: ~1.2–1.6s; first cold start after idle loads models from Modal Volume).
+> 🚀 **Live Demo (Recommended — Modern Web UI + NVIDIA T4 GPU):** [Vietnamese Legal Knowledge Bot on Modal](https://quockhanh41--vietnamese-legal-bot-web-app.us-east.modal.run) — serverless scale-to-zero (`modal_app.py`), no daily visitor GPU quota, streaming SSE UI with interactive `[n]` citations and instant 605-document browser with Thư Viện Pháp Luật links (measured warm uncached P50: **5.3s**, P95: **7.3s** across 165 live E2E queries, cached: ~1.2–1.6s; first cold start after idle loads models from Modal Volume).
 >
 > 🤗 **Mirror Demo (Gradio + ZeroGPU):** [Vietnamese Legal Knowledge Bot on HF Spaces](https://huggingface.co/spaces/quockhanh41/vietnamese-legal-bot) (free Gradio + ZeroGPU tier, measured warm turn: ~12–15s; subject to HF's 300s/day visitor ZeroGPU quota).
 >
@@ -79,7 +79,8 @@ out free-tier rate limits.
 | 6-sector eval (`n=83`, hybrid, strict) | recall@5 / recall@10 / MRR | **0.922** / **0.964** / **0.785** |
 | 6-sector eval (`n=83`, routed, strict) | recall@5 / recall@10 / MRR | **0.849** / **0.940** / **0.778** |
 | Criminal eval (`n=34`, routed, strict) | recall@5 | **0.882** |
-| Confidence calibration (`n=165`, Legal NLI LoRA, `t=0.600`) | OOS refusal recall / conf-gate false-refusal / answer precision | **95.2%** (20/21) / **6.8%** (9/132) / **99.2%** *(base NLI `t=0.700`: 76.2% / 9.7%)* |
+| E2E safety & calibration (`n=165`, live Modal T4, Legal NLI v2, `t=0.600`) | OOS refusal recall / conf-gate false-refusal / total E2E false-refusal / answer precision | **95.2%** (20/21) / **4.4%** (6/136) / **8.5%** (12/142) / **99.2%** *(pre-opt `t=0.600`: 28.5% total false-refusal; base NLI `t=0.700`: 76.2% OOS / 9.7% conf-gate)* |
+| E2E citation & latency (`n=165`, live Modal T4) | Citation accuracy (`criminal` / `sectors`) · warm uncached P50 / P95 | **92.7%** / **97.3%** *(up from 86.4% / 90.5%)* · **5.3s** / **7.3s** *(down from ~30s)* |
 
 ### External benchmark — Zalo Legal Text Retrieval 2021 (61,425 articles)
 
@@ -221,10 +222,12 @@ for the full evaluation history and the roadmap toward production.
 - **Disciplined 100× scaling (6 → 100 → 605 documents).** Every scaling rung was gated
   against retrieval regression, capacity, and refusal calibration rather than shipped blind.
   See [`docs/notes/scale-journey-6-100-600.md`](docs/notes/scale-journey-6-100-600.md).
-- **Refusal is a feature (and an explicit trade-off at scale).** At 605-doc scale, shipping
-  `CONFIDENCE_REFUSAL_THRESHOLD=0.700` balances **76.2%** OOS refusal recall against a
-  **9.7%** false-refusal rate; pushing to 100% OOS refusal would false-refuse ~79% of valid
-  questions. The threshold remains tunable via `CONFIDENCE_REFUSAL_THRESHOLD`.
+- **Refusal is a feature (and an explicit trade-off at scale).** At 605-doc scale with
+  Legal NLI v2 and dynamic corpus-aware scope gating, shipping
+  `CONFIDENCE_REFUSAL_THRESHOLD=0.600` achieves **95.2%** OOS refusal recall (20/21) with
+  just **4.4%** confidence-gate false-refusal (**8.5%** total E2E false-refusal, down from
+  28.5%); raising to `0.650` recovers **100%** OOS recall at 7.4% confidence-gate
+  false-refusal. The threshold remains tunable via `CONFIDENCE_REFUSAL_THRESHOLD`.
 - **Phase 2 (temporal / amendment)** is wired into the chat pipeline: superseded laws are
   filtered out of retrieval by default (fail-open on unknown status), and amended articles
   are flagged inline (context + citation cards). The cross-reference graph is still
