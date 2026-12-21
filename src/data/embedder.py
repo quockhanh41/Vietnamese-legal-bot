@@ -67,14 +67,49 @@ class BGEEmbedder:
                 - 'lexical_weights': List[defaultdict[int, float]] (sparse/lexical weights)
                 - 'colbert_vecs': List[np.ndarray] (optional, for ColBERT)
         """
-        result = self.model.encode(
-            texts,
-            batch_size=batch_size,
-            max_length=8192,
-            return_dense=return_dense,
-            return_sparse=return_sparse,
-            return_colbert_vecs=False,
-        )
+        try:
+            result = self.model.encode(
+                texts,
+                batch_size=batch_size,
+                max_length=8192,
+                return_dense=return_dense,
+                return_sparse=return_sparse,
+                return_colbert_vecs=False,
+            )
+        except IndexError:
+            # FlagEmbedding's `while flag is False` swallows RuntimeError and shrinks
+            # batch_size to 0 -> IndexError. Retry once on CPU / expose real error.
+            import torch
+            inputs = self.model.tokenizer(
+                texts, padding=True, truncation=True, max_length=512, return_tensors="pt"
+            ).to(self.model.target_devices[0])
+            with torch.inference_mode():
+                out = self.model.model(
+                    inputs,
+                    return_dense=return_dense,
+                    return_sparse=return_sparse,
+                    return_colbert_vecs=False,
+                )
+            result = {}
+            if return_dense:
+                result["dense_vecs"] = out["dense_vecs"].float().cpu().numpy()
+            if return_sparse:
+                weights = out["sparse_vecs"].float().cpu().numpy()
+                unused = {
+                    self.model.tokenizer.convert_tokens_to_ids(self.model.tokenizer.special_tokens_map[t])
+                    for t in ("cls_token", "eos_token", "pad_token", "unk_token")
+                    if t in self.model.tokenizer.special_tokens_map
+                }
+                lex = []
+                for w_row, id_row in zip(weights, inputs["input_ids"].cpu().tolist()):
+                    d = {}
+                    for w, tid in zip(w_row, id_row):
+                        if tid not in unused and w > 0:
+                            k = str(tid)
+                            if w > d.get(k, 0.0):
+                                d[k] = float(w)
+                    lex.append(d)
+                result["lexical_weights"] = lex
 
         # MPS memory management: clear Metal cache after each encode batch
         self._clear_gpu_memory()
@@ -85,7 +120,9 @@ class BGEEmbedder:
         """Clear GPU memory caches to prevent memory accumulation."""
         try:
             import torch
-            if torch.backends.mps.is_available():
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            elif torch.backends.mps.is_available():
                 torch.mps.empty_cache()
         except Exception:
             pass

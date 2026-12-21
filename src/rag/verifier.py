@@ -475,17 +475,20 @@ class HallucinationVerifier:
         entail_count = 0
         contradict_count = 0
 
-        # Batched NLI inference: process all claims in one GPU pass (3-5x faster
-        # than calling the pipeline one claim at a time). Falls back to per-claim
-        # calls if a test mock or runtime only accepts single-dict inputs.
+        # Batched NLI inference: process claims in mini-batches (batch_size=4
+        # stays safe on shared 16GB T4 VRAM while still ~2x faster than single).
         outputs: Optional[List] = None
         try:
-            raw_outputs = self._nli_model(
-                pairs,
-                batch_size=8,
-                truncation="only_first",
-                max_length=768,
-            )
+            import torch
+            with torch.inference_mode():
+                raw_outputs = self._nli_model(
+                    pairs,
+                    batch_size=4,
+                    truncation="only_first",
+                    max_length=768,
+                )
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             if isinstance(raw_outputs, list) and len(raw_outputs) == len(pairs):
                 outputs = raw_outputs
         except Exception as e:

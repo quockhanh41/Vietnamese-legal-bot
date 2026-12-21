@@ -553,13 +553,13 @@ class AdaptiveRAGPipeline(NaiveRAGPipeline):
             # Batch-encode all queries in one GPU pass (fallback to per-query if a
             # lightweight test mock returns a fixed single-element output).
             batch_out = self.embedder.encode(search_queries, return_dense=True, return_sparse=True)
-            dense_vecs = batch_out.get("dense_vecs") or []
-            sparse_vecs = batch_out.get("lexical_weights") or []
-            if len(dense_vecs) == len(search_queries):
+            dense_vecs = batch_out.get("dense_vecs")
+            sparse_vecs = batch_out.get("lexical_weights")
+            if dense_vecs is not None and len(dense_vecs) == len(search_queries):
                 encoded_pairs = [
                     (
                         dense_vecs[i].tolist(),
-                        sparse_vecs[i] if i < len(sparse_vecs) else {},
+                        sparse_vecs[i] if (sparse_vecs is not None and i < len(sparse_vecs)) else {},
                     )
                     for i in range(len(search_queries))
                 ]
