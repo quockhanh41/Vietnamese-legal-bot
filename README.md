@@ -7,7 +7,7 @@ specific source passage.
 
 > **Status:** portfolio / research project. Runs on a 605-document Vietnamese legal corpus (60,958 chunks on Qdrant Cloud + `store.db` + `catalog.json`).
 >
-> 🚀 **Live Demo (Recommended — Modern Web UI + NVIDIA T4 GPU):** [Vietnamese Legal Knowledge Bot on Modal](https://quockhanh41--vietnamese-legal-bot-web-app.us-east.modal.run) — serverless scale-to-zero (`modal_app.py`), no daily visitor GPU quota, streaming SSE UI with interactive `[n]` citations and instant 605-document browser with Thư Viện Pháp Luật links (measured warm uncached turn: ~30s, cached: ~1.2s; first cold start after idle loads models from Modal Volume).
+> 🚀 **Live Demo (Recommended — Modern Web UI + NVIDIA T4 GPU):** [Vietnamese Legal Knowledge Bot on Modal](https://quockhanh41--vietnamese-legal-bot-web-app.us-east.modal.run) — serverless scale-to-zero (`modal_app.py`), no daily visitor GPU quota, streaming SSE UI with interactive `[n]` citations and instant 605-document browser with Thư Viện Pháp Luật links (measured warm uncached turn: ~7–13s, cached: ~1.2–1.6s; first cold start after idle loads models from Modal Volume).
 >
 > 🤗 **Mirror Demo (Gradio + ZeroGPU):** [Vietnamese Legal Knowledge Bot on HF Spaces](https://huggingface.co/spaces/quockhanh41/vietnamese-legal-bot) (free Gradio + ZeroGPU tier, measured warm turn: ~12–15s; subject to HF's 300s/day visitor ZeroGPU quota).
 >
