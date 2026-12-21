@@ -25,10 +25,15 @@ class MixedHybridEmbedder:
         device: str = "cpu",
     ):
         dense_device, sparse_device = device, device
-        # Two ~560M XLM-RoBERTa models don't fit one 16GB T4 together. When
-        # Kaggle gives 2 GPUs, put dense on cuda:0 and BGE-M3 sparse on cuda:1.
-        if device == "cuda" and torch.cuda.device_count() >= 2:
-            dense_device, sparse_device = "cuda:0", "cuda:1"
+        # Two ~560M XLM-RoBERTa models don't fit one 16GB T4 together cleanly
+        # (and FlagEmbedding's BGEM3FlagModel.to("cuda") hits meta-tensor errors
+        # on single-GPU containers). Use cuda:1 on multi-GPU, else CPU for sparse
+        # (encoding a single short query on CPU takes ~60ms and frees ~2.2GB VRAM).
+        if device == "cuda":
+            if torch.cuda.device_count() >= 2:
+                dense_device, sparse_device = "cuda:0", "cuda:1"
+            else:
+                dense_device, sparse_device = "cuda", "cpu"
         self._dense = SentenceTransformer(dense_model, device=dense_device)
         # Cap sequence length: AITeamVN maxes at 2048; an inherited larger config
         # would build 8k-token attention and OOM.

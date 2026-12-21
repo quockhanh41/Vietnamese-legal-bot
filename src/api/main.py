@@ -196,14 +196,22 @@ def rate_limit_session(http_request: Request, request: ChatRequest):
 
 
 
+import threading
+
+_MODEL_LOAD_LOCK = threading.Lock()
+
+
 def get_embedder():
     """Lazy-load the production embedder — AITeamVN mixed hybrid (AITeamVN dense
-    + BGE-M3 sparse). Heavy; instantiated on first use. Must match the embedder
-    that built DEFAULT_COLLECTION_NAME (M3 Phase 0)."""
+    + BGE-M3 sparse). Heavy; instantiated on first use. Serialized with
+    _MODEL_LOAD_LOCK so concurrent cold-start requests never race on HuggingFace's
+    thread-unsafe `torch.device('meta')` initialization context."""
     if app.state.embedder is None:
-        import torch
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        app.state.embedder = build_embedder("mixed", "AITeamVN/Vietnamese_Embedding", device=device)
+        with _MODEL_LOAD_LOCK:
+            if app.state.embedder is None:
+                import torch
+                device = "cuda" if torch.cuda.is_available() else "cpu"
+                app.state.embedder = build_embedder("mixed", "AITeamVN/Vietnamese_Embedding", device=device)
     return app.state.embedder
 
 
@@ -219,21 +227,23 @@ def get_enhanced_retriever() -> EnhancedRetriever:
 
 
 def get_reranker():
-    """Lazy-load the reranker model globally."""
+    """Lazy-load the reranker model globally (thread-safe)."""
     if getattr(app.state, "reranker", None) is None:
-        try:
-            from FlagEmbedding import FlagReranker
-            import torch
-            device = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
-            reranker_model = os.getenv("RERANKER_MODEL", "AITeamVN/Vietnamese_Reranker")
-            app.state.reranker = FlagReranker(
-                reranker_model,
-                use_fp16=True,
-                device=device,
-            )
-        except Exception as e:
-            print(f"Reranker not available (skip): {e}")
-            app.state.reranker = False  # Sentinel
+        with _MODEL_LOAD_LOCK:
+            if getattr(app.state, "reranker", None) is None:
+                try:
+                    from FlagEmbedding import FlagReranker
+                    import torch
+                    device = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'
+                    reranker_model = os.getenv("RERANKER_MODEL", "AITeamVN/Vietnamese_Reranker")
+                    app.state.reranker = FlagReranker(
+                        reranker_model,
+                        use_fp16=True,
+                        device=device,
+                    )
+                except Exception as e:
+                    print(f"Reranker not available (skip): {e}")
+                    app.state.reranker = False  # Sentinel
     return app.state.reranker if app.state.reranker else None
 
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import re
 import logging
+import threading
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, field
 
@@ -340,29 +341,33 @@ class HallucinationVerifier:
         "contradiction": "CONTRADICTION",
     }
 
+    _NLI_LOAD_LOCK = threading.Lock()
+
     def _load_nli_model(self):
-        """Lazy-load the NLI model."""
+        """Lazy-load the NLI model (thread-safe)."""
         if self._nli_model is not None:
             return
-
-        try:
-            import torch
-            from transformers import pipeline
-            MODEL_NAME = os.getenv("NLI_MODEL", "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli")
-            nli_device = 0 if torch.cuda.is_available() else -1
-            logger.info(f"Loading NLI model {MODEL_NAME} on device={nli_device}...")
-            # This is a native NLI model (premise/hypothesis pair classification),
-            # NOT a zero-shot classifier — use "text-classification" and pass the
-            # context as `text` (premise) and the claim as `text_pair` (hypothesis).
-            self._nli_model = pipeline(
-                "text-classification",
-                model=MODEL_NAME,
-                device=nli_device,
-            )
-            logger.info("✅ NLI model loaded")
-        except Exception as e:
-            logger.warning(f"⚠️ NLI model not available (skip): {e}")
-            self._nli_model = False  # Sentinel
+        with self._NLI_LOAD_LOCK:
+            if self._nli_model is not None:
+                return
+            try:
+                import torch
+                from transformers import pipeline
+                MODEL_NAME = os.getenv("NLI_MODEL", "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli")
+                nli_device = 0 if torch.cuda.is_available() else -1
+                logger.info(f"Loading NLI model {MODEL_NAME} on device={nli_device}...")
+                # This is a native NLI model (premise/hypothesis pair classification),
+                # NOT a zero-shot classifier — use "text-classification" and pass the
+                # context as `text` (premise) and the claim as `text_pair` (hypothesis).
+                self._nli_model = pipeline(
+                    "text-classification",
+                    model=MODEL_NAME,
+                    device=nli_device,
+                )
+                logger.info("✅ NLI model loaded")
+            except Exception as e:
+                logger.warning(f"⚠️ NLI model not available (skip): {e}")
+                self._nli_model = False  # Sentinel
 
     def _split_claims(self, text: str) -> List[str]:
         """
