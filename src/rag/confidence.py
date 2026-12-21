@@ -249,6 +249,7 @@ class ConfidenceScorer:
         entailment_ratio: Optional[float] = None,
         grounding_ratio: Optional[float] = None,
         generation_model: Optional[str] = None,
+        llm_self_eval_score: Optional[float] = None,
     ) -> ConfidenceResult:
         """
         Compute multi-signal confidence score.
@@ -285,7 +286,11 @@ class ConfidenceScorer:
         sig_overlap = self._context_overlap(answer, context)
         sig_entailment = entailment_ratio
         sig_grounding = grounding_ratio
-        sig_llm = self._llm_self_eval(question, answer, context, exclude_model=generation_model)
+        sig_llm = (
+            llm_self_eval_score
+            if llm_self_eval_score is not None
+            else self._llm_self_eval(question, answer, context, exclude_model=generation_model)
+        )
 
         # Weighted aggregation over available signals only — when a signal is
         # unavailable (None), drop it and renormalize the remaining weights so

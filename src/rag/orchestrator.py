@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Optional, Generator, Tuple
 
 from dataclasses import dataclass, field, replace
@@ -515,35 +516,72 @@ class AdaptiveRAGPipeline(NaiveRAGPipeline):
 
         else:  # complex
             yield f'__STEP__{json.dumps({"step": "Routing", "result": "Complex Pipeline (Rewrite + HyDE + Multi-query)"})}'
-            rewritten = self.llm.generate(
-                QUERY_REWRITE_PROMPT.format(question=question), temperature=0.1,
-                model=MODEL_QUERY_TRANSFORM, reasoning_effort="none",
-            ).strip()
+
+            # Optimization C: run HyDE in parallel with (Rewrite -> Multi-query),
+            # since HyDE only depends on the original question.
+            def _rewrite_and_expand() -> Tuple[str, List[str]]:
+                rw = self.llm.generate(
+                    QUERY_REWRITE_PROMPT.format(question=question), temperature=0.1,
+                    model=MODEL_QUERY_TRANSFORM, reasoning_effort="none",
+                ).strip()
+                exp_raw = self.llm.generate(
+                    MULTI_QUERY_PROMPT.format(question=rw), temperature=0.3,
+                    model=MODEL_QUERY_TRANSFORM, reasoning_effort="none",
+                )
+                qs = [q.strip() for q in exp_raw.split("\n") if q.strip() and q[0].isdigit()]
+                qs = [q.split(". ", 1)[-1] if ". " in q else q for q in qs]
+                return rw, qs
+
+            def _run_hyde() -> str:
+                return self.llm.generate(
+                    HYDE_PROMPT.format(question=question), temperature=0.2,
+                    model=MODEL_QUERY_TRANSFORM, reasoning_effort="none",
+                ).strip()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_rw = pool.submit(_rewrite_and_expand)
+                fut_hyde = pool.submit(_run_hyde)
+                rewritten, queries = fut_rw.result()
+                hyde_text = fut_hyde.result()
+
             yield f'__STEP__{json.dumps({"step": "Query Rewrite", "result": rewritten})}'
-
-            expanded_raw = self.llm.generate(
-                MULTI_QUERY_PROMPT.format(question=rewritten), temperature=0.3,
-                model=MODEL_QUERY_TRANSFORM, reasoning_effort="none",
-            )
-            queries = [q.strip() for q in expanded_raw.split("\n") if q.strip() and q[0].isdigit()]
-            queries = [q.split(". ", 1)[-1] if ". " in q else q for q in queries]
             yield f'__STEP__{json.dumps({"step": "Multi-query", "result": ", ".join(queries)})}'
-
-            hyde_text = self.llm.generate(
-                HYDE_PROMPT.format(question=question), temperature=0.2,
-                model=MODEL_QUERY_TRANSFORM, reasoning_effort="none",
-            ).strip()
             yield f'__STEP__{json.dumps({"step": "HyDE (Hypothetical Document)", "result": hyde_text[:100] + "..." if len(hyde_text) > 100 else hyde_text})}'
 
+            search_queries = [rewritten] + queries[:2] + [hyde_text]
+
+            # Batch-encode all queries in one GPU pass (fallback to per-query if a
+            # lightweight test mock returns a fixed single-element output).
+            batch_out = self.embedder.encode(search_queries, return_dense=True, return_sparse=True)
+            dense_vecs = batch_out.get("dense_vecs") or []
+            sparse_vecs = batch_out.get("lexical_weights") or []
+            if len(dense_vecs) == len(search_queries):
+                encoded_pairs = [
+                    (
+                        dense_vecs[i].tolist(),
+                        sparse_vecs[i] if i < len(sparse_vecs) else {},
+                    )
+                    for i in range(len(search_queries))
+                ]
+            else:
+                encoded_pairs = []
+                for q in search_queries:
+                    out = self.embedder.encode([q], return_dense=True, return_sparse=True)
+                    encoded_pairs.append((
+                        out["dense_vecs"][0].tolist(),
+                        out["lexical_weights"][0] if out["lexical_weights"] else {},
+                    ))
+
+            def _hybrid_one(pair: Tuple[List[float], Dict]) -> List[SearchResult]:
+                d_vec, s_vec = pair
+                return self.vector_store.search_hybrid(
+                    d_vec, s_vec, top_k=10, exclude_superseded=not is_comparison,
+                )
+
             all_results = []
-            for q in [rewritten] + queries[:2] + [hyde_text]:
-                output = self.embedder.encode([q], return_dense=True, return_sparse=True)
-                dense_vec = output["dense_vecs"][0]
-                sparse_vec = output["lexical_weights"][0] if output["lexical_weights"] else {}
-                all_results.extend(self.vector_store.search_hybrid(
-                    dense_vec.tolist(), sparse_vec, top_k=10,
-                    exclude_superseded=not is_comparison,
-                ))
+            with ThreadPoolExecutor(max_workers=max(1, len(encoded_pairs))) as pool:
+                for hits in pool.map(_hybrid_one, encoded_pairs):
+                    all_results.extend(hits)
 
             seen = set()
             unique_results = []
@@ -742,10 +780,27 @@ class AdaptiveRAGPipeline(NaiveRAGPipeline):
         if self._verifier is None:
             self._verifier = HallucinationVerifier()
 
-        # Tier 1 + 2: Verifier
+        # Optimization A: run Verifier (local GPU/CPU NLI) and LLM Self-Eval
+        # (network I/O) concurrently — they have disjoint state and don't depend
+        # on each other's outputs until ConfidenceScorer.score() aggregates them.
         if citations is None:
             citations = self._build_citations(results)
-        ver_result = self._verifier.verify(answer, citations, context)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_ver = pool.submit(self._verifier.verify, answer, citations, context)
+            fut_llm_eval = (
+                pool.submit(
+                    self._confidence_scorer._llm_self_eval,
+                    question,
+                    answer,
+                    context,
+                    exclude_model=generation_model,
+                )
+                if hasattr(self._confidence_scorer, "_llm_self_eval")
+                else None
+            )
+            ver_result = fut_ver.result()
+            precomputed_llm_eval = fut_llm_eval.result() if fut_llm_eval is not None else None
 
         # Semantic verification (NLI) is "skipped" when no claims were labeled —
         # pass None so confidence scoring can drop this signal instead of treating
@@ -759,7 +814,7 @@ class AdaptiveRAGPipeline(NaiveRAGPipeline):
         # claims to ground" as "0% grounded".
         grounding_ratio = ver_result.grounding_ratio if ver_result.grounded_claims else None
 
-        result = self._confidence_scorer.score(
+        score_kwargs = dict(
             question=question,
             answer=answer,
             context=context,
@@ -769,6 +824,10 @@ class AdaptiveRAGPipeline(NaiveRAGPipeline):
             grounding_ratio=grounding_ratio,
             generation_model=generation_model,
         )
+        if precomputed_llm_eval is not None:
+            score_kwargs["llm_self_eval_score"] = precomputed_llm_eval
+
+        result = self._confidence_scorer.score(**score_kwargs)
 
         # Refusal gate
         final_answer = answer
